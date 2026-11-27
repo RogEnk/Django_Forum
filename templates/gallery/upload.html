@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Upload image{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'gallery:index' %}">Gallery</a> › <a href="{{ category.get_absolute_url }}">{{ category.name }}</a></p>
+<div class="narrow">
+  <h1>Upload an image</h1>
+  <form method="post" enctype="multipart/form-data" class="stacked">{% csrf_token %}{{ form.as_div }}<button class="button primary" type="submit">Upload</button></form>
+</div>
+{% endblock %}

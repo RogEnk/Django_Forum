@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load media_tags %}
+{% block title %}Calendar - {{ month_start|date:"F Y" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ month_start|date:"F Y" }}</h1>
+  {% if can_post %}<a class="button primary" href="{% url 'events:new' %}">Add event</a>{% endif %}
+</div>
+<nav class="cal-nav">
+  <a class="button" href="{% url 'events:month' previous.year previous.month %}">‹ {{ previous|date:"F" }}</a>
+  <a href="{% url 'events:index' %}">This month</a>
+  <a class="button" href="{% url 'events:month' following.year following.month %}">{{ following|date:"F" }} ›</a>
+</nav>
+<div class="box cal">
+  <table class="cal-grid">
+    <thead><tr>{% for name in weekdays %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for week in grid %}
+      <tr>
+        {% for day in week %}
+        <td class="{% if not day.in_month %}other-month{% endif %}{% if day.is_today %} today{% endif %}">
+          <span class="cal-day">{{ day.date.day }}</span>
+          {% for member in day.birthdays %}
+          <a class="cal-item birthday" href="{{ member.get_absolute_url }}" title="{{ member.username }}'s birthday">🎂 {{ member.username }}</a>
+          {% endfor %}
+          {% for event in day.events %}
+          <a class="cal-item event" href="{{ event.get_absolute_url }}">{% if not event.all_day %}<span class="cal-time">{{ event.local_start|date:"g:i A" }}</span> {% endif %}{{ event.title }}</a>
+          {% endfor %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

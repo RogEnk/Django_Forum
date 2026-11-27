@@ -1,0 +1,22 @@
+{% load media_tags %}{% if block.kind == "html" %}{{ block.html|safe }}
+{% elif block.kind == "birthdays_today" %}
+  {% if block.members %}
+  <ul class="side-list">{% for member, age in block.members %}
+    <li>{% avatar member "avatar small" %}<span><a href="{{ member.get_absolute_url }}">{{ member.username }}</a>{% if age %} <span class="muted">({{ age }})</span>{% endif %}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No birthdays today.</p>{% endif %}
+{% elif block.kind == "birthdays_month" %}
+  {% if block.days %}
+  <ul class="side-list">{% for day, members in block.days %}
+    <li><span class="side-date"><b>{{ day.day }}</b><span>{{ day|date:"M" }}</span></span><span>{% for member in members %}<a href="{{ member.get_absolute_url }}">{{ member.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No more birthdays this month.</p>{% endif %}
+  <p class="side-more"><a href="{% url 'events:index' %}">Calendar</a></p>
+{% elif block.kind == "upcoming_events" %}
+  {% if block.events %}
+  <ul class="side-list">{% for start, end, event in block.events %}
+    <li><span class="side-date"><b>{{ start.day }}</b><span>{{ start|date:"M" }}</span></span><span><a href="{{ event.get_absolute_url }}">{{ event.title }}</a>{% if not event.all_day %}<br><span class="muted">{{ event.local_start|date:"g:i A" }}</span>{% endif %}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No upcoming events.</p>{% endif %}
+  <p class="side-more"><a href="{% url 'events:index' %}">Calendar</a></p>
+{% endif %}

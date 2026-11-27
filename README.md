@@ -1,2 +1,139 @@
-# Django_Forum
-Django 6 based forum application
+# Forums
+
+A self-hosted community forum built with Django. Use it for a new community,
+or move an existing Invision Power Board (IPB) 4 forum over with the
+included importer.
+
+Features: forums and topics with a rich-text editor, member groups with
+per-forum permissions, private messages, a realtime chatbox at the top of the
+front page, a gallery, a calendar with birthdays and events, admin-editable
+pages, banner and sidebar blocks, and member-selectable themes.
+
+## Run it locally with podman
+
+1. Copy the example settings and set a secret key:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+2. Build and start the stack (Django, Postgres and Redis):
+
+   ```sh
+   podman compose up --build
+   ```
+
+3. In a second terminal, create your admin account:
+
+   ```sh
+   podman compose exec web python manage.py createsuperuser
+   ```
+
+4. Open http://localhost:8000. The admin is at http://localhost:8000/admin/.
+
+On Windows, run the commands from PowerShell inside the repo folder with
+Podman Desktop running. If `podman compose` isn't available, install
+`podman-compose` (`pip install podman-compose`) and use `podman-compose`
+instead.
+
+## Importing from IPB (optional)
+
+Skip this section if you're starting a new forum.
+
+1. Put your IPB MySQL dump in `ipb-dump/` (as `.sql` or `.sql.gz`) and a copy
+   of IPB's `uploads` folder in `ipb-uploads/`. Both folders are git-ignored.
+   Create `ipb-uploads/` even if it's empty, or podman will refuse to start.
+
+2. Start the stack with the `import` profile. MariaDB loads the dump on its
+   first start, which can take a few minutes for a large dump:
+
+   ```sh
+   podman compose --profile import up --build
+   ```
+
+3. In a second terminal, run the import:
+
+   ```sh
+   podman compose exec web python manage.py import_ipb --uploads /ipb-uploads --old-url https://your-old-forum.example.com
+   ```
+
+   - `--prefix ibf_` if your IPB tables have a prefix (check with `SHOW TABLES`).
+   - `--old-url` turns absolute links to the old forum inside posts into links
+     on the new site. Give it once for each address the forum has used.
+   - `--only posts recount` re-runs selected steps.
+   - Only files the site uses are copied from `--uploads` (the `files` step).
+     Without `--uploads`, missing images show as placeholders, which is handy
+     for testing on your PC without the uploads folder.
+
+   At the end it prints IPB row counts next to imported counts.
+
+What it imports: member groups (names, admin and moderator flags), members
+(with passwords, primary and secondary groups, titles, signatures, avatars,
+bans), forums and categories, per-group forum permissions, topics (pinned,
+locked, hidden), posts, attachments, private message conversations, IPB
+Pages content (the welcome page), the Gallery (categories, permissions,
+albums, images, comments), calendar events, birthdays and emoticons.
+Downloads and Clubs are not imported.
+
+Notes:
+
+- **Re-running is safe.** Every step updates existing rows by IPB id and adds
+  new ones. Members' passwords and admin rights are only set when they're
+  first imported, so changes made on the new site aren't overwritten.
+- **Your own admin account.** If you created a superuser before importing
+  with the same name as your IPB account, the import links the two and keeps
+  your local password.
+- **Old links keep working.** Forums, topics, posts and PM conversations keep
+  their IPB ids, so `/topic/123-title/`, `/forum/5-name/`, `.../page/2/` and
+  `?do=findComment&comment=456` links all land on the right content. Old
+  attachment links go to `/ipb/attachment/<id>/`.
+- IPB admins become Django superusers. Moved-topic placeholder links and
+  deleted PM conversations are skipped.
+- To reload the dump from scratch, remove the `ipbdata` volume
+  (`podman volume rm forums_ipbdata`) and start again.
+
+## Production
+
+See [docs/DEPLOY.md](docs/DEPLOY.md) for the server setup, updates, backups
+and, if you're importing, moving over from IPB.
+
+## Run without containers
+
+```sh
+python -m venv .venv
+. .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+Without `DATABASE_URL` and `REDIS_URL` it uses SQLite and an in-memory chat
+layer, which is fine for development.
+
+## Tests
+
+```sh
+python manage.py test
+```
+
+## Layout
+
+| App | What it holds |
+| --- | --- |
+| `apps/accounts` | Members, member groups, IPB password hashers |
+| `apps/forums` | Forums, per-group permissions, topics, posts, attachments |
+| `apps/messaging` | Private message conversations |
+| `apps/chat` | Realtime chatbox (Django Channels WebSocket at `/ws/chat/`) |
+
+Every imported record keeps its IPB id in an `ipb_id` field, so the importer
+can be re-run safely and old IPB links can redirect to the new pages.
+
+### Imported passwords
+
+IPB 4 password hashes are imported as `ipb_bcrypt$<hash>`, and old IPB 3
+hashes as `ipb_md5$<salt>$<hash>`. Members log in with their existing
+passwords, and Django upgrades each hash to its own format on first login.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Bundled libraries in `static/vendor/` keep their own licences.

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load media_tags %}
+{% block title %}Gallery{% endblock %}
+{% block content %}
+<h1>Gallery</h1>
+<ul class="gallery-grid categories">
+  {% for category in categories %}
+  <li>
+    <a href="{{ category.get_absolute_url }}">
+      {% if category.cover %}{% gallery_img category.cover %}{% else %}{% load static %}<img class="gallery-thumb" src="{% static 'img/image-placeholder.svg' %}" alt="">{% endif %}
+      <span class="gallery-caption"><strong>{{ category.name }}</strong> · {{ category.image_count }} image{{ category.image_count|pluralize }}</span>
+    </a>
+  </li>
+  {% empty %}
+  <li class="muted gallery-empty">No gallery categories yet.</li>
+  {% endfor %}
+</ul>
+{% if recent %}
+<h2>Recent images</h2>
+{% include "gallery/_grid.html" with images=recent %}
+{% endif %}
+{% endblock %}

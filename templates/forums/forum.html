@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load media_tags %}
+
+{% block title %}{{ forum.name }}{% endblock %}
+
+{% block content %}
+<nav class="crumbs"><a href="{% url 'forums:index' %}">Forums</a>{% if forum.parent %} <span>›</span> <a href="{{ forum.parent.get_absolute_url }}">{{ forum.parent.name }}</a>{% endif %}</nav>
+<div class="page-head">
+  <div>
+    <h1>{{ forum.name }}</h1>
+    {% if forum.description %}<p class="muted">{{ forum.description|striptags }}</p>{% endif %}
+  </div>
+  {% if can_start %}<a class="button primary" href="{% url 'forums:new_topic' forum.pk %}">Start new topic</a>{% endif %}
+</div>
+
+{% if subforums %}
+<section class="box">
+  <h2 class="box-title">Subforums</h2>
+  <ol class="rows">
+    {% for sub in subforums %}
+    <li class="row forum-row">
+      {% include "forums/_forum_icon.html" with forum=sub %}
+      <div class="row-main">
+        <h3 class="row-title"><a href="{{ sub.get_absolute_url }}">{{ sub.name }}</a></h3>
+        {% if sub.description %}<p class="row-desc">{{ sub.description|striptags|truncatewords:30 }}</p>{% endif %}
+      </div>
+      <div class="row-stats"><strong>{{ sub.post_count }}</strong><span>post{{ sub.post_count|pluralize }}</span></div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if not forum.is_category %}
+{% include "forums/_pagination.html" %}
+<section class="box">
+  <h2 class="box-title">Topics</h2>
+  <ol class="rows">
+  {% for topic in page %}
+    <li class="row topic-row{% if topic.is_pinned %} pinned{% endif %}">
+      {% if topic.author %}{% avatar topic.author "avatar small" %}{% else %}{% avatar None "avatar small" %}{% endif %}
+      <div class="row-main">
+        <h3 class="row-title">
+          {% if topic.is_pinned %}<span class="badge pin">Pinned</span>{% endif %}
+          {% if topic.is_locked %}<span class="badge lock">Locked</span>{% endif %}
+          <a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a>
+        </h3>
+        <p class="row-desc">By {% if topic.author %}<a href="{{ topic.author.get_absolute_url }}">{{ topic.author.username }}</a>{% else %}{{ topic.author_name|default:"Guest" }}{% endif %}, {{ topic.created_at|date:"M j, Y" }}</p>
+      </div>
+      <div class="row-stats">
+        <strong>{{ topic.reply_count }}</strong><span>repl{{ topic.reply_count|pluralize:"y,ies" }}</span>
+        <strong>{{ topic.view_count }}</strong><span>view{{ topic.view_count|pluralize }}</span>
+      </div>
+      <div class="row-last hide-small">
+        <span class="muted">Last reply<br>{{ topic.last_post_at|date:"M j, Y g:i A" }}</span>
+      </div>
+    </li>
+  {% empty %}
+    <li class="row padded muted">No topics yet.</li>
+  {% endfor %}
+  </ol>
+</section>
+{% include "forums/_pagination.html" %}
+{% endif %}
+{% endblock %}

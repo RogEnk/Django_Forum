@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form method="get" class="search-form">
+  <input type="search" name="q" value="{{ query }}" placeholder="Search posts and topic titles" aria-label="Search" autofocus>
+  <button type="submit" class="button primary">Search</button>
+</form>
+{% if page is not None %}
+  <p class="muted">{{ page.paginator.count }} result{{ page.paginator.count|pluralize }}</p>
+  {% for post in page %}
+  <article class="post compact">
+    <header><a href="{{ post.get_absolute_url }}">{{ post.topic.title }}</a> <span class="muted">in {{ post.topic.forum.name }} · {{ post.author_name }} · {{ post.created_at|date:"M j, Y" }}</span></header>
+    <div class="post-body">{{ post.content|striptags|truncatewords:50 }}</div>
+  </article>
+  {% empty %}
+  <p>Nothing found.</p>
+  {% endfor %}
+  {% if page.has_other_pages %}
+  <nav class="pagination">
+    {% if page.has_previous %}<a href="?q={{ query|urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?q={{ query|urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+{% endif %}
+{% endblock %}

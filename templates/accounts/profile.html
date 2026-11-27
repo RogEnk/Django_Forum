@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load forum_tags media_tags %}
+{% block title %}{{ member.username }}{% endblock %}
+{% block content %}
+<section class="profile-head">
+  {% avatar member "avatar large" %}
+  <div>
+    <h1>{{ member.username }}</h1>
+    {% if member.title %}<p>{{ member.title }}</p>{% endif %}
+    <p class="muted">
+      {% if member.primary_group %}{{ member.primary_group.name }} · {% endif %}
+      Joined {{ member.date_joined|date:"M j, Y" }} · {{ member.post_count }} post{{ member.post_count|pluralize }}
+      {% if member.last_activity %} · Last seen {{ member.last_activity|timesince }} ago{% endif %}
+    </p>
+    {% if user.is_authenticated and user != member and user.can_use_messages and member.can_use_messages %}<p><a class="button" href="{% url 'messaging:new' %}?to={{ member.pk }}">Send a message</a></p>{% endif %}
+    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a></p>{% endif %}
+  </div>
+</section>
+{% if member.signature %}<div class="signature">{{ member.signature|clean_signature }}</div>{% endif %}
+<h2>Recent posts</h2>
+{% for post in page %}
+<article class="post compact">
+  <header><a href="{{ post.get_absolute_url }}">{{ post.topic.title }}</a> <span class="muted">{{ post.created_at|date:"M j, Y g:i A" }}</span></header>
+  <div class="post-body">{{ post.content|clean_html|truncatewords_html:60 }}</div>
+</article>
+{% empty %}
+<p class="muted">No posts yet.</p>
+{% endfor %}
+{% include "forums/_pagination.html" %}
+{% endblock %}

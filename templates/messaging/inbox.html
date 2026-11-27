@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+<div class="title-row">
+  <h1>Messages</h1>
+  <a class="button primary" href="{% url 'messaging:new' %}">New message</a>
+</div>
+<table class="topics">
+  <thead><tr><th>Subject</th><th class="hide-small">Started by</th><th>Last message</th></tr></thead>
+  <tbody>
+  {% for row in page %}
+    <tr>
+      <td>{% if row.unread %}<span class="badge">New</span> <strong>{% endif %}<a href="{% url 'messaging:conversation' row.conversation.pk %}">{{ row.conversation.title }}</a>{% if row.unread %}</strong>{% endif %}</td>
+      <td class="hide-small">{{ row.conversation.starter.username|default:"(deleted member)" }}</td>
+      <td>{{ row.conversation.last_message_at|date:"M j, Y g:i A" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">No messages yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% include "forums/_pagination.html" %}
+{% endblock %}

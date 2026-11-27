@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}New message{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'messaging:inbox' %}">Messages</a></p>
+<h1>New message</h1>
+<form method="post" class="stacked">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <button type="submit" class="button primary">Send</button>
+</form>
+{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}

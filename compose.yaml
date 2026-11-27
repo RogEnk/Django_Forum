@@ -1,0 +1,55 @@
+# Local development stack. Works with `podman compose` or `podman-compose`.
+#   podman compose up --build
+# Then open http://localhost:8000
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Containerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://forums:forums@db:5432/forums
+      REDIS_URL: redis://redis:6379/0
+      IPB_DATABASE_URL: mysql://ipb:ipb@ipb-db:3306/ipb
+      MEDIA_ROOT: /app/media
+    ports:
+      - "8000:8000"
+    volumes:
+      - media:/app/media
+      # Copy IPB's uploads folder here for the importer (git-ignored).
+      - ./ipb-uploads:/ipb-uploads:ro,Z
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: docker.io/library/postgres:17
+    environment:
+      POSTGRES_DB: forums
+      POSTGRES_USER: forums
+      POSTGRES_PASSWORD: forums
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+
+  # The old IPB database, used only by the importer (step 2). Put your dump
+  # in ./ipb-dump/ (as .sql or .sql.gz) before the first start and MariaDB
+  # loads it automatically. Start it with: podman compose --profile import up
+  ipb-db:
+    image: docker.io/library/mariadb:11
+    profiles: ["import"]
+    environment:
+      MARIADB_DATABASE: ipb
+      MARIADB_USER: ipb
+      MARIADB_PASSWORD: ipb
+      MARIADB_ROOT_PASSWORD: ipb-root
+    volumes:
+      - ./ipb-dump:/docker-entrypoint-initdb.d:ro,Z
+      - ipbdata:/var/lib/mysql
+
+volumes:
+  pgdata:
+  ipbdata:
+  media:

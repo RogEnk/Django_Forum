@@ -1,0 +1,28 @@
+from django.urls import path, re_path
+from django.views.generic import RedirectView
+
+from . import views
+
+app_name = "forums"
+
+# Slugs use <str:...> because imported IPB slugs may contain non-ASCII letters.
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("forum/<int:pk>-<str:slug>/", views.forum_detail, name="forum"),
+    path("forum/<int:pk>/", views.forum_detail, name="forum_short"),
+    path("topic/<int:pk>-<str:slug>/", views.topic_detail, name="topic"),
+    path("topic/<int:pk>/", views.topic_detail, name="topic_short"),
+    # IPB 4 friendly URLs. Forum and topic ids are kept on import, so these
+    # old links land on the same content.
+    path("topic/<int:pk>-<str:slug>/page/<int:page_number>/", views.topic_detail),
+    path("forum/<int:pk>-<str:slug>/page/<int:page_number>/", views.forum_detail),
+    path("forum/<int:pk>/new-topic/", views.new_topic, name="new_topic"),
+    path("topic/<int:pk>/reply/", views.reply, name="reply"),
+    path("post/<int:pk>/edit/", views.edit_post, name="edit_post"),
+    # IPB's Pages homepage lived at /forums/index.html/; it's now the site root.
+    re_path(r"^index\.html/?$", RedirectView.as_view(pattern_name="pages:home", permanent=True)),
+    path("topic/<int:pk>/moderate/", views.moderate_topic, name="moderate_topic"),
+    path("post/<int:pk>/moderate/", views.moderate_post, name="moderate_post"),
+    path("search/", views.search, name="search"),
+    path("ipb/attachment/<int:ipb_id>/", views.ipb_attachment, name="ipb_attachment"),
+]

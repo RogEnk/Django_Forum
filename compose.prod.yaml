@@ -1,0 +1,71 @@
+# Production stack. A web server on the host (Apache or nginx)
+# handles HTTPS and forwards requests to the web container on 127.0.0.1:8000.
+#
+# On the server, copy .env.prod.example to .env, fill it in, then:
+#   podman compose -f compose.prod.yaml up -d --build
+# See docs/DEPLOY.md for the full guide.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Containerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://forums:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/forums
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      # The path the forum lives under. Set URL_PREFIX= (empty) in .env to
+      # serve it at the site root.
+      URL_PREFIX: ${URL_PREFIX-forums}
+      MEDIA_ROOT: /app/media
+      DEBUG: "False"
+    command: ["daphne", "--proxy-headers", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
+    ports:
+      # Only reachable from the server itself; Apache proxies to it.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Uploaded files live on the host so Apache can serve them directly.
+      - ./data/media:/app/media
+      - ./ipb-uploads:/ipb-uploads:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: docker.io/library/postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forums
+      POSTGRES_USER: forums
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+
+  # Holds a copy of the IPB database for the importer. Only started on
+  # import days: podman compose -f compose.prod.yaml --profile import up -d
+  ipb-db:
+    image: docker.io/library/mariadb:11
+    profiles: ["import"]
+    environment:
+      MARIADB_DATABASE: ipb
+      MARIADB_USER: ipb
+      MARIADB_PASSWORD: ipb
+      MARIADB_ROOT_PASSWORD: ipb-root
+    volumes:
+      - ./ipb-dump:/docker-entrypoint-initdb.d:ro
+      - ipbdata:/var/lib/mysql
+
+volumes:
+  pgdata:
+  ipbdata:

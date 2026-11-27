@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load static media_tags %}
+
+{% block title %}Forums{% endblock %}
+
+{% block content %}
+<div class="with-sidebar">
+  <div class="main-col">
+    <section id="chatbox" class="box chatbox" data-ws-path="{% url 'forums:index' %}ws/chat/" data-can-post="{% if user.is_authenticated %}1{% endif %}" data-avatar-placeholder="{% static 'img/avatar-placeholder.svg' %}">
+      <h2 class="box-title accent">Chatbox</h2>
+      {% if user.is_authenticated %}
+      <form class="chat-form">
+        <input name="content" maxlength="1000" autocomplete="off" placeholder="Aa" aria-label="Chat message">
+        {% if emoticons %}<button type="button" class="chat-smiley-toggle" aria-label="Emoticons" aria-expanded="false" aria-controls="chat-smileys" title="Emoticons"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="15" cy="10" r="1.4" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>{% endif %}
+        <button type="submit" class="button primary">Send</button>
+      </form>
+      {% if emoticons %}<div id="chat-smileys" class="chat-smileys" hidden></div>{% endif %}
+      {% else %}
+      <p class="muted chat-note"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Sign in</a> to chat.</p>
+      {% endif %}
+      <ol class="chat-log" aria-live="polite"></ol>
+    </section>
+
+    {% if latest_images %}
+    <section class="box">
+      <h2 class="box-title">Images</h2>
+      <ul class="image-strip">
+        {% for image in latest_images %}
+        <li>
+          <a href="{{ image.get_absolute_url }}">{% gallery_img image %}</a>
+          <a class="strip-title" href="{{ image.get_absolute_url }}">{{ image.title }}</a>
+          <span class="muted">By {{ image.uploader_name|default:"Guest" }}, {{ image.created_at|date:"M j, Y" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <div class="page-head">
+      <h1>Forums</h1>
+    </div>
+    {% for category in categories %}
+    <details class="box category" open>
+      <summary class="box-title">{% if category.is_category %}{{ category.name }}{% else %}<a href="{{ category.get_absolute_url }}">{{ category.name }}</a>{% endif %}</summary>
+      <ol class="rows">
+        {% for forum in category.children.all %}{% if forum.pk in visible_ids %}
+        <li class="row forum-row">
+          {% include "forums/_forum_icon.html" %}
+          <div class="row-main">
+            <h3 class="row-title"><a href="{{ forum.get_absolute_url }}">{{ forum.name }}</a></h3>
+            {% if forum.description %}<p class="row-desc">{{ forum.description|striptags|truncatewords:40 }}</p>{% endif %}
+            {% with subs=forum.children.all %}{% if subs %}
+            <ul class="subforums">{% for sub in subs %}{% if sub.pk in visible_ids %}<li><a href="{{ sub.get_absolute_url }}">{{ sub.name }}</a></li>{% endif %}{% endfor %}</ul>
+            {% endif %}{% endwith %}
+          </div>
+          <div class="row-stats">
+            <strong>{{ forum.post_count }}</strong>
+            <span>post{{ forum.post_count|pluralize }}</span>
+          </div>
+          <div class="row-last">
+            {% with last=forum.last_post %}{% if last %}
+              {% if last.author %}{% avatar last.author "avatar small" %}{% else %}{% avatar None "avatar small" %}{% endif %}
+              <div class="last-text">
+                <a href="{{ last.get_absolute_url }}" class="last-topic">{{ last.topic.title|truncatechars:40 }}</a>
+                <span class="muted">By {% if last.author %}<a href="{{ last.author.get_absolute_url }}">{{ last.author.username }}</a>{% else %}{{ last.author_name|default:"Guest" }}{% endif %}, {{ last.created_at|date:"M j, Y" }}</span>
+              </div>
+            {% else %}
+              <span class="muted">No posts here yet</span>
+            {% endif %}{% endwith %}
+          </div>
+        </li>
+        {% endif %}{% endfor %}
+      </ol>
+    </details>
+    {% empty %}
+    <p class="box padded">No forums yet. Create some in the admin, or run the IPB import.</p>
+    {% endfor %}
+  </div>
+
+  <aside class="sidebar">
+    {% for block in sidebar_blocks %}
+    <section class="box sidebar-block">
+      <h2 class="box-title">{{ block.title }}</h2>
+      <div class="sidebar-block-body{% if block.kind != 'html' %} padded{% endif %}"{% if block.height %} style="height: {{ block.height }}px"{% endif %}>{% include "pages/_sidebar_block.html" %}</div>
+    </section>
+    {% endfor %}
+    <section class="box">
+      <h2 class="box-title">Who's online</h2>
+      <div class="padded">
+        <p class="muted">{{ online|length }} member{{ online|length|pluralize }} in the last 15 minutes</p>
+        {% if online %}<p class="name-list">{% for member in online %}<a href="{{ member.get_absolute_url }}">{{ member.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      </div>
+    </section>
+    <section class="box">
+      <h2 class="box-title">Forum statistics</h2>
+      <dl class="stat-list padded">
+        <div><dt>Total topics</dt><dd>{{ totals.topics|default:0 }}</dd></div>
+        <div><dt>Total posts</dt><dd>{{ totals.posts|default:0 }}</dd></div>
+        <div><dt>Members</dt><dd>{{ member_count }}</dd></div>
+        {% if newest_member %}<div><dt>Newest member</dt><dd><a href="{{ newest_member.get_absolute_url }}">{{ newest_member.username }}</a></dd></div>{% endif %}
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}{{ emoticons|json_script:"chat-emoticons" }}<script src="{% static 'js/chatbox.js' %}"></script>{% endblock %}

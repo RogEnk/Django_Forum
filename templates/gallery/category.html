@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}{{ category.name }} · Gallery{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'gallery:index' %}">Gallery</a>{% if category.parent %} › <a href="{{ category.parent.get_absolute_url }}">{{ category.parent.name }}</a>{% endif %}</p>
+<div class="title-row">
+  <h1>{{ category.name }}</h1>
+  {% if can_upload %}<span><a class="button" href="{% url 'gallery:new_album' category.pk %}">New album</a> <a class="button primary" href="{% url 'gallery:upload' category.pk %}">Upload image</a></span>{% endif %}
+</div>
+{% if category.description %}<div class="post-body">{{ category.description|clean_html }}</div>{% endif %}
+{% if subcategories %}
+<ul class="forum-list">{% for sub in subcategories %}<li><a href="{{ sub.get_absolute_url }}">{{ sub.name }}</a></li>{% endfor %}</ul>
+{% endif %}
+{% if albums %}
+<h2>Albums</h2>
+<ul class="forum-list">
+  {% for album in albums %}
+  <li><a href="{{ album.get_absolute_url }}">{{ album.name }}</a> <span class="muted">by {{ album.owner.username|default:"(deleted member)" }}{% if album.visibility == "private" %} · private{% endif %}</span></li>
+  {% endfor %}
+</ul>
+<h2>Images</h2>
+{% endif %}
+{% include "gallery/_grid.html" with images=page %}
+{% include "forums/_pagination.html" %}
+{% endblock %}

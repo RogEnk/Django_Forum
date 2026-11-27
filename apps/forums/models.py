@@ -1,0 +1,153 @@
+from django.conf import settings
+from django.db import models
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.text import slugify
+
+
+class Forum(models.Model):
+    """A board or category. Top-level forums with ``is_category`` group others."""
+
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.CASCADE, related_name="children"
+    )
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    is_category = models.BooleanField(default=False)
+    sort_order = models.PositiveIntegerField(default=0)
+    icon = models.ImageField(upload_to="forum-icons/", blank=True, max_length=500)
+    # Denormalised counters, kept up to date when posting and after imports.
+    topic_count = models.PositiveIntegerField(default=0)
+    post_count = models.PositiveIntegerField(default=0)
+    last_post = models.ForeignKey(
+        "Post", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)[:255] or "forum"
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("forums:forum", args=[self.pk, self.slug])
+
+
+class ForumPermission(models.Model):
+    """What one member group may do in one forum. No row means no access."""
+
+    forum = models.ForeignKey(Forum, on_delete=models.CASCADE, related_name="permissions")
+    group = models.ForeignKey(
+        "accounts.MemberGroup", on_delete=models.CASCADE, related_name="forum_permissions"
+    )
+    can_view = models.BooleanField(default=True, help_text="See the forum in lists.")
+    can_read = models.BooleanField(default=True, help_text="Open and read topics.")
+    can_start_topics = models.BooleanField(default=False)
+    can_reply = models.BooleanField(default=False)
+    can_upload = models.BooleanField(default=False)
+    can_download = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["forum", "group"], name="unique_forum_group")
+        ]
+
+    def __str__(self):
+        return f"{self.group} in {self.forum}"
+
+
+class Topic(models.Model):
+    forum = models.ForeignKey(Forum, on_delete=models.CASCADE, related_name="topics")
+    title = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="topics",
+    )
+    # Kept so posts by deleted or guest members still show a name.
+    author_name = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_post_at = models.DateTimeField(default=timezone.now, db_index=True)
+    is_pinned = models.BooleanField(default=False)
+    is_locked = models.BooleanField(default=False)
+    is_hidden = models.BooleanField(default=False)
+    view_count = models.PositiveIntegerField(default=0)
+    reply_count = models.PositiveIntegerField(default=0)
+    ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["-is_pinned", "-last_post_at"]
+        indexes = [models.Index(fields=["forum", "-is_pinned", "-last_post_at"])]
+
+    def __str__(self):
+        return self.title
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.title)[:255] or "topic"
+        if self.author and not self.author_name:
+            self.author_name = self.author.username
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("forums:topic", args=[self.pk, self.slug])
+
+
+class Post(models.Model):
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="posts")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="posts",
+    )
+    author_name = models.CharField(max_length=255, blank=True)
+    # Sanitised HTML. IPB 4 stores posts as HTML, so imports keep that format.
+    content = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edited_by_name = models.CharField(max_length=255, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    is_first_post = models.BooleanField(default=False)
+    is_hidden = models.BooleanField(default=False)
+    ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["topic", "created_at"])]
+
+    def __str__(self):
+        return f"Post {self.pk} in {self.topic}"
+
+    def get_absolute_url(self):
+        # The topic view redirects to the right page and anchor.
+        return f"{self.topic.get_absolute_url()}?comment={self.pk}"
+
+    def save(self, *args, **kwargs):
+        if self.author and not self.author_name:
+            self.author_name = self.author.username
+        super().save(*args, **kwargs)
+
+
+class Attachment(models.Model):
+    post = models.ForeignKey(
+        Post, null=True, blank=True, on_delete=models.CASCADE, related_name="attachments"
+    )
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    file = models.FileField(upload_to="attachments/%Y/%m/", max_length=500)
+    original_name = models.CharField(max_length=255)
+    size = models.PositiveBigIntegerField(default=0)
+    is_image = models.BooleanField(default=False)
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    download_count = models.PositiveIntegerField(default=0)
+    ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    def __str__(self):
+        return self.original_name

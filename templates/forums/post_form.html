@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<p class="crumbs"><a href="{% url 'forums:index' %}">Forums</a> › <a href="{{ forum.get_absolute_url }}">{{ forum.name }}</a>{% if topic %} › <a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a>{% endif %}</p>
+<h1>{{ title }}</h1>
+<form method="post" class="stacked">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <button type="submit" class="button primary">Save</button>
+</form>
+{% endblock %}
+
+{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}

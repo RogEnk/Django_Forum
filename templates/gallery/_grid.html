@@ -1,0 +1,8 @@
+{% load media_tags %}
+<ul class="gallery-grid">
+  {% for image in images %}
+  <li><a href="{{ image.get_absolute_url }}">{% gallery_img image %}<span class="gallery-caption">{{ image.title }}</span></a></li>
+  {% empty %}
+  <li class="muted gallery-empty">No images yet.</li>
+  {% endfor %}
+</ul>

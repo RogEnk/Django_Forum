@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Edit profile{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Edit profile</h1>
+  <form method="post" enctype="multipart/form-data" class="stacked">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <button type="submit" class="button primary">Save</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}

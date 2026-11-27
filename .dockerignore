@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+media
+staticfiles
+ipb-dump
+ipb-uploads
+db.sqlite3
+__pycache__

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load forum_tags media_tags %}
+{% block title %}{{ convo.title }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'messaging:inbox' %}">Messages</a></p>
+<div class="title-row">
+  <h1>{{ convo.title }}</h1>
+  <form method="post" action="{% url 'messaging:leave' convo.pk %}">{% csrf_token %}<button class="button" type="submit">Leave conversation</button></form>
+</div>
+<p class="muted">With {% for other in others %}<a href="{{ other.get_absolute_url }}">{{ other.username }}</a>{% if not forloop.last %}, {% endif %}{% empty %}nobody else{% endfor %}</p>
+{% include "forums/_pagination.html" %}
+{% for message in page %}
+<article class="post" id="message-{{ message.pk }}">
+  <aside class="post-author">
+    {% if message.author %}
+      {% avatar message.author %}
+      <a href="{{ message.author.get_absolute_url }}"><strong>{{ message.author.username }}</strong></a>
+    {% else %}<strong>(deleted member)</strong>{% endif %}
+  </aside>
+  <div class="post-main">
+    <header class="muted">{{ message.created_at|date:"M j, Y g:i A" }}</header>
+    <div class="post-body">{{ message.content|clean_html }}</div>
+  </div>
+</article>
+{% endfor %}
+<section class="reply-box">
+  <h2>Reply</h2>
+  <form method="post" class="stacked">
+    {% csrf_token %}
+    {{ form.content.errors }}{{ form.content }}
+    <button type="submit" class="button primary">Send</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}{{ album.name }} · Gallery{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'gallery:index' %}">Gallery</a> › <a href="{{ album.category.get_absolute_url }}">{{ album.category.name }}</a></p>
+<div class="title-row">
+  <h1>{{ album.name }}</h1>
+  {% if can_upload %}<a class="button primary" href="{% url 'gallery:upload' album.category.pk %}?album={{ album.pk }}">Add image</a>{% endif %}
+</div>
+<p class="muted">Album by {% if album.owner %}<a href="{{ album.owner.get_absolute_url }}">{{ album.owner.username }}</a>{% else %}(deleted member){% endif %}{% if album.visibility == "private" %} · private{% endif %}</p>
+{% if album.description %}<div class="post-body">{{ album.description|clean_html }}</div>{% endif %}
+{% include "gallery/_grid.html" with images=page %}
+{% include "forums/_pagination.html" %}
+{% endblock %}

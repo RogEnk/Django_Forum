@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}{{ event.title }}{% endblock %}
+{% block content %}
+{% with start=event.local_start %}
+<nav class="crumbs"><a href="{% url 'events:index' %}">Calendar</a> <span>›</span> <a href="{% url 'events:month' start.year start.month %}">{{ start|date:"F Y" }}</a></nav>
+<div class="page-head">
+  <div>
+    <h1>{{ event.title }}</h1>
+    <p class="muted">
+      {% if event.all_day %}{{ start|date:"l, F j, Y" }}{% if event.end and event.local_end.date != start.date %} to {{ event.local_end|date:"l, F j, Y" }}{% endif %}
+      {% else %}{{ start|date:"l, F j, Y g:i A" }}{% if event.end %} to {% if event.local_end.date == start.date %}{{ event.local_end|date:"g:i A" }}{% else %}{{ event.local_end|date:"l, F j, Y g:i A" }}{% endif %}{% endif %}{% endif %}
+      {% if event.repeats_yearly %} · Every year{% endif %}
+      {% if event.author %} · Added by <a href="{{ event.author.get_absolute_url }}">{{ event.author.username }}</a>{% endif %}
+    </p>
+  </div>
+  {% if can_edit %}
+  <div class="actions">
+    <a class="button" href="{% url 'events:edit' event.pk %}">Edit</a>
+    <form method="post" action="{% url 'events:delete' event.pk %}" class="inline">{% csrf_token %}<button class="button" type="submit">Delete</button></form>
+  </div>
+  {% endif %}
+</div>
+{% endwith %}
+{% if event.description %}<div class="box padded post-body">{{ event.description|clean_html }}</div>{% endif %}
+{% endblock %}

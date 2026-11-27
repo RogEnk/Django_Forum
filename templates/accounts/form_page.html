@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>{{ title }}</h1>
+  {% if intro %}<p>{{ intro }}</p>{% endif %}
+  {% if validlink is not False %}
+  <form method="post" class="stacked">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <button type="submit" class="button primary">{{ button }}</button>
+  </form>
+  {% else %}
+  <p>This reset link has expired or was already used. <a href="{% url 'accounts:password_reset' %}">Request a new one</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

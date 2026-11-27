@@ -1,0 +1,783 @@
+"""Import an Invision Power Board 4 database into the forum.
+
+Forums, topics, posts and PM conversations keep their IPB ids as primary
+keys, so old links such as ``/topic/123-some-title/`` keep working. Members
+get new ids, with the IPB id stored in ``User.ipb_id``.
+
+Every step upserts on the IPB id, so the import can be re-run: rows that
+already exist are updated and new ones are added.
+"""
+
+import re
+import shutil
+from collections import defaultdict
+from pathlib import Path
+
+from django.conf import settings
+from django.core.management.color import no_style
+from django.db import connection, transaction
+from django.db.models import Count, OuterRef, Subquery
+
+from apps.accounts.models import MemberGroup, User
+from apps.chat.models import Emoticon
+from apps.events.models import Event
+from apps.forums.models import Attachment, Forum, ForumPermission, Post, Topic
+from apps.messaging.models import Conversation, Message, Participant
+from apps.gallery.models import Album as GalleryAlbum
+from apps.gallery.models import Category as GalleryCategory
+from apps.gallery.models import CategoryPermission
+from apps.gallery.models import Comment as GalleryComment
+from apps.gallery.models import Image as GalleryImage
+from apps.pages.models import Page
+
+from django.utils.text import slugify
+
+from .content import CMS_TAG_RE, birthday_from, ipb_datetime, clean_ip, from_unix, id_list, media_prefix, password_for, rewrite_html
+
+STEPS = (
+    "groups", "members", "forums", "topics", "posts", "attachments", "messages", "pages",
+    "gallery", "emoticons", "events", "files", "recount",
+)
+
+# IPB permission columns in core_permission_index, mapped to ForumPermission.
+PERMISSION_COLUMNS = {
+    "perm_view": "can_view",
+    "perm_2": "can_read",
+    "perm_3": "can_reply",
+    "perm_4": "can_start_topics",
+    "perm_5": "can_upload",
+    "perm_6": "can_download",
+}
+
+
+class Importer:
+    def __init__(self, source, log=print, batch_size=2000, old_urls=(), uploads_dir=None):
+        self.src = source
+        self.log = log
+        self.batch_size = batch_size
+        self.old_urls = tuple(u for u in old_urls if u)
+        self.uploads_dir = Path(uploads_dir) if uploads_dir else None
+        self.counts = {}
+        self._words = None
+
+    # Helpers ------------------------------------------------------------
+
+    def words(self):
+        """Group and forum names live in IPB's language table, not their own rows."""
+        if self._words is None:
+            where = (
+                "word_key LIKE 'core_group_%' OR word_key LIKE 'forums_forum_%' "
+                "OR word_key LIKE 'gallery_category_%'"
+            )
+            lang_id = None
+            if self.src.has_table("core_sys_lang"):
+                default = self.src.query("SELECT lang_id FROM {t:core_sys_lang} WHERE lang_default = 1")
+                lang_id = default[0]["lang_id"] if default else None
+            if lang_id is not None:
+                where = f"({where}) AND lang_id = {int(lang_id)}"
+            rows = self.src.query(
+                f"SELECT word_key, word_default, word_custom FROM {{t:core_sys_lang_words}} WHERE {where}"
+            )
+            self._words = {r["word_key"]: (r["word_custom"] or r["word_default"] or "") for r in rows}
+        return self._words
+
+    def user_map(self):
+        return dict(User.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
+
+    def setting(self, key, default=None):
+        if not self.src.has_table("core_sys_conf_settings"):
+            return default
+        rows = self.src.query(
+            "SELECT conf_value, conf_default FROM {t:core_sys_conf_settings} WHERE conf_key = ?", (key,)
+        )
+        if not rows:
+            return default
+        return rows[0]["conf_value"] or rows[0]["conf_default"] or default
+
+    def upsert(self, model, objs, unique_fields, update_fields):
+        if objs:
+            model.objects.bulk_create(
+                objs,
+                update_conflicts=True,
+                unique_fields=unique_fields,
+                update_fields=update_fields,
+                batch_size=self.batch_size,
+            )
+
+    def done(self, name, n):
+        self.counts[name] = n
+        self.log(f"  {name}: {n}")
+
+    # Steps --------------------------------------------------------------
+
+    def run(self, steps=STEPS):
+        for step in STEPS:
+            if step in steps:
+                self.log(f"Importing {step}...")
+                with transaction.atomic():
+                    getattr(self, f"import_{step}")()
+        self.reset_sequences()
+        return self.counts
+
+    def import_groups(self):
+        guest_id = int(self.setting("guest_group", 2) or 2)
+        member_id = int(self.setting("member_group", 3) or 3)
+        names = self.words()
+        rows = self.src.query("SELECT * FROM {t:core_groups} ORDER BY g_id")
+        used = set(MemberGroup.objects.exclude(ipb_id__isnull=False).values_list("name", flat=True))
+        objs = []
+        for i, row in enumerate(rows):
+            name = (names.get(f"core_group_{row['g_id']}") or f"Group {row['g_id']}").strip()[:100]
+            if name in used:
+                name = f"{name} ({row['g_id']})"[:100]
+            used.add(name)
+            objs.append(
+                MemberGroup(
+                    ipb_id=row["g_id"],
+                    name=name,
+                    name_prefix=row.get("prefix") or "",
+                    name_suffix=row.get("suffix") or "",
+                    is_guest_group=row["g_id"] == guest_id,
+                    is_default=row["g_id"] == member_id,
+                    is_admin=bool(row.get("g_access_cp")),
+                    is_moderator=bool(row.get("g_is_supmod")),
+                    can_use_messages=bool(row.get("g_use_pm", 1)) and row["g_id"] != guest_id,
+                    can_use_chat=row["g_id"] != guest_id,
+                    sort_order=i,
+                )
+            )
+        self.upsert(
+            MemberGroup, objs, ["ipb_id"],
+            ["name", "name_prefix", "name_suffix", "is_guest_group", "is_default", "is_admin",
+             "is_moderator",
+             "can_use_messages", "sort_order"],
+        )
+        self.done("groups", len(objs))
+
+    def import_members(self):
+        groups = dict(MemberGroup.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
+        admin_groups = set(
+            MemberGroup.objects.filter(is_admin=True, ipb_id__isnull=False).values_list("ipb_id", flat=True)
+        )
+        # Link accounts created by hand before the import (such as the admin
+        # account) to the IPB member with the same name, instead of clashing.
+        existing = {u.username.lower(): u for u in User.objects.filter(ipb_id__isnull=True)}
+        secondary = []
+        total = 0
+        for rows in self.src.batches("core_members", "member_id", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                name = (row.get("name") or "").strip()[:150] or f"member{row['member_id']}"
+                match = existing.pop(name.lower(), None)
+                if match:
+                    User.objects.filter(pk=match.pk).update(ipb_id=row["member_id"])
+                group_ids = [row["member_group_id"], *id_list(row.get("mgroup_others"))]
+                is_admin = any(g in admin_groups for g in group_ids)
+                photo = row.get("pp_main_photo") or ""
+                objs.append(
+                    User(
+                        ipb_id=row["member_id"],
+                        username=name,
+                        email=(row.get("email") or "")[:254],
+                        password=password_for(row.get("members_pass_hash"), row.get("members_pass_salt")),
+                        date_joined=from_unix(row.get("joined")) or from_unix(1),
+                        last_login=from_unix(row.get("last_visit")),
+                        last_activity=from_unix(row.get("last_activity")),
+                        primary_group_id=groups.get(row["member_group_id"]),
+                        title=(row.get("member_title") or "")[:255],
+                        signature=rewrite_html(row.get("signature") or "", self.old_urls),
+                        avatar=f"ipb/{photo}" if photo and not photo.startswith("http") else "",
+                        post_count=row.get("member_posts") or 0,
+                        is_active=not row.get("temp_ban"),
+                        **birthday_from(row),
+                        is_staff=is_admin,
+                        is_superuser=is_admin,
+                    )
+                )
+                secondary.append((row["member_id"], id_list(row.get("mgroup_others"))))
+            # Passwords and admin rights are only set when a member is first
+            # created, so a re-run never undoes changes made on the new site.
+            self.upsert(
+                User, objs, ["ipb_id"],
+                ["username", "email", "date_joined", "last_activity", "primary_group",
+                 "title", "signature", "avatar", "post_count", "is_active",
+                 "birthday_day", "birthday_month", "birthday_year"],
+            )
+            total += len(objs)
+
+        users = self.user_map()
+        through = User.secondary_groups.through
+        through.objects.filter(user_id__in=users.values()).delete()
+        links = [
+            through(user_id=users[member_id], membergroup_id=groups[g])
+            for member_id, group_ids in secondary
+            for g in group_ids
+            if member_id in users and g in groups
+        ]
+        through.objects.bulk_create(links, ignore_conflicts=True, batch_size=self.batch_size)
+        self.done("members", total)
+
+    def import_forums(self):
+        names = self.words()
+        rows = self.src.query("SELECT * FROM {t:forums_forums} ORDER BY id")
+        objs = []
+        for row in rows:
+            fid = row["id"]
+            parent = row.get("parent_id")
+            objs.append(
+                Forum(
+                    id=fid,
+                    ipb_id=fid,
+                    name=(names.get(f"forums_forum_{fid}") or f"Forum {fid}")[:255],
+                    description=rewrite_html(names.get(f"forums_forum_{fid}_desc", ""), self.old_urls),
+                    slug=(row.get("name_seo") or "")[:255] or "forum",
+                    parent_id=None if parent in (None, -1, 0) else parent,
+                    is_category=parent in (None, -1, 0),
+                    sort_order=row.get("position") or 0,
+                    icon=f"ipb/{row['icon']}" if row.get("icon") else "",
+                )
+            )
+        # Foreign keys are checked at commit, so child-before-parent order is fine.
+        self.upsert(
+            Forum, objs, ["id"],
+            ["ipb_id", "name", "description", "slug", "parent", "is_category", "sort_order", "icon"],
+        )
+
+        groups = dict(MemberGroup.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
+        forum_ids = {f.id for f in objs}
+        perms = self.src.query(
+            "SELECT * FROM {t:core_permission_index} WHERE app = 'forums' AND perm_type = 'forum'"
+        )
+        grants = defaultdict(dict)
+        for row in perms:
+            if row["perm_type_id"] not in forum_ids:
+                continue
+            for column, field in PERMISSION_COLUMNS.items():
+                value = (row.get(column) or "").strip()
+                allowed = groups.keys() if value == "*" else id_list(value)
+                for g in allowed:
+                    if g in groups:
+                        grants[(row["perm_type_id"], groups[g])][field] = True
+        ForumPermission.objects.filter(forum_id__in=forum_ids, group__ipb_id__isnull=False).delete()
+        ForumPermission.objects.bulk_create(
+            [
+                ForumPermission(
+                    forum_id=forum_id, group_id=group_id,
+                    **{f: flags.get(f, False) for f in PERMISSION_COLUMNS.values()},
+                )
+                for (forum_id, group_id), flags in grants.items()
+            ]
+        )
+        self.done("forums", len(objs))
+        self.done("forum permissions", len(grants))
+
+    def import_topics(self):
+        users = self.user_map()
+        forum_ids = set(Forum.objects.values_list("pk", flat=True))
+        total = skipped = 0
+        for rows in self.src.batches("forums_topics", "tid", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                # 'link' topics are the stubs IPB leaves behind when a topic moves.
+                if row.get("state") == "link" or row.get("moved_to") or row["forum_id"] not in forum_ids:
+                    skipped += 1
+                    continue
+                created = from_unix(row.get("start_date")) or from_unix(1)
+                objs.append(
+                    Topic(
+                        id=row["tid"],
+                        ipb_id=row["tid"],
+                        forum_id=row["forum_id"],
+                        title=(row.get("title") or "")[:255] or "(untitled)",
+                        slug=(row.get("title_seo") or "")[:255] or "topic",
+                        author_id=users.get(row.get("starter_id")),
+                        author_name=(row.get("starter_name") or "")[:255],
+                        created_at=created,
+                        last_post_at=from_unix(row.get("last_post")) or created,
+                        is_pinned=bool(row.get("pinned")),
+                        is_locked=row.get("state") == "closed",
+                        is_hidden=row.get("approved", 1) != 1,
+                        view_count=row.get("views") or 0,
+                        reply_count=max((row.get("posts") or 1) - 1, 0),
+                    )
+                )
+            self.upsert(
+                Topic, objs, ["id"],
+                ["ipb_id", "forum", "title", "slug", "author", "author_name", "created_at",
+                 "last_post_at", "is_pinned", "is_locked", "is_hidden", "view_count", "reply_count"],
+            )
+            total += len(objs)
+        self.done("topics", total)
+        if skipped:
+            self.log(f"  skipped {skipped} moved-topic links or topics in missing forums")
+
+    def import_posts(self):
+        users = self.user_map()
+        topic_ids = set(Topic.objects.values_list("pk", flat=True))
+        total = skipped = 0
+        for rows in self.src.batches("forums_posts", "pid", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                if row["topic_id"] not in topic_ids:
+                    skipped += 1
+                    continue
+                objs.append(
+                    Post(
+                        id=row["pid"],
+                        ipb_id=row["pid"],
+                        topic_id=row["topic_id"],
+                        author_id=users.get(row.get("author_id")),
+                        author_name=(row.get("author_name") or "")[:255],
+                        content=rewrite_html(row.get("post") or "", self.old_urls),
+                        created_at=from_unix(row.get("post_date")) or from_unix(1),
+                        edited_at=from_unix(row.get("edit_time")),
+                        edited_by_name=(row.get("edit_name") or "")[:255],
+                        ip_address=clean_ip(row.get("ip_address")),
+                        is_first_post=bool(row.get("new_topic")),
+                        is_hidden=(row.get("queued") or 0) != 0,
+                    )
+                )
+            self.upsert(
+                Post, objs, ["id"],
+                ["ipb_id", "topic", "author", "author_name", "content", "created_at", "edited_at",
+                 "edited_by_name", "ip_address", "is_first_post", "is_hidden"],
+            )
+            total += len(objs)
+        self.done("posts", total)
+        if skipped:
+            self.log(f"  skipped {skipped} posts whose topic was not imported")
+
+    def import_attachments(self):
+        users = self.user_map()
+        post_ids = set(Post.objects.values_list("pk", flat=True))
+        post_for = {
+            row["attachment_id"]: row["id2"]
+            for row in self.src.query(
+                "SELECT attachment_id, id2 FROM {t:core_attachments_map} WHERE location_key = 'forums_Forums'"
+            )
+        }
+        total = 0
+        for rows in self.src.batches("core_attachments", "attach_id", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                post_id = post_for.get(row["attach_id"])
+                location = row.get("attach_location") or ""
+                objs.append(
+                    Attachment(
+                        ipb_id=row["attach_id"],
+                        post_id=post_id if post_id in post_ids else None,
+                        uploader_id=users.get(row.get("attach_member_id")),
+                        file=f"ipb/{location}" if location else "",
+                        original_name=(row.get("attach_file") or location or "file")[:255],
+                        size=row.get("attach_filesize") or 0,
+                        is_image=bool(row.get("attach_is_image")),
+                        uploaded_at=from_unix(row.get("attach_date")) or from_unix(1),
+                        download_count=row.get("attach_hits") or 0,
+                    )
+                )
+            self.upsert(
+                Attachment, objs, ["ipb_id"],
+                ["post", "uploader", "file", "original_name", "size", "is_image", "uploaded_at",
+                 "download_count"],
+            )
+            total += len(objs)
+        self.done("attachments", total)
+
+    def referenced_files(self):
+        """Paths (relative to IPB's uploads folder) that the imported data uses."""
+        paths = set()
+        for name in Attachment.objects.exclude(file="").values_list("file", flat=True):
+            paths.add(name)
+        for name in User.objects.exclude(avatar="").values_list("avatar", flat=True):
+            paths.add(name)
+        for name in Forum.objects.exclude(icon="").values_list("icon", flat=True):
+            paths.add(name)
+        for name in Emoticon.objects.filter(ipb_id__isnull=False).values_list("image", flat=True):
+            paths.add(name)
+        for file, thumb in GalleryImage.objects.values_list("file", "thumbnail"):
+            paths.update(p for p in (file, thumb) if p)
+        # Images and emoticons embedded in post, PM, signature and page HTML.
+        media_re = re.compile(re.escape(media_prefix()) + r'([^"\'\s<>?#]+)')
+        sources = [
+            Post.objects.values_list("content", flat=True),
+            Message.objects.values_list("content", flat=True),
+            User.objects.exclude(signature="").values_list("signature", flat=True),
+            Page.objects.values_list("content", flat=True),
+        ]
+        for queryset in sources:
+            for html in queryset.iterator(chunk_size=2000):
+                paths.update("ipb/" + m for m in media_re.findall(html or ""))
+        return {p[4:] for p in paths if p.startswith("ipb/")}
+
+    def import_files(self):
+        """Copy only the files the forum uses from IPB's uploads folder.
+
+        Downloads and other apps' files in the same folder are left behind.
+        Files already copied are skipped, so re-runs are quick. Missing files
+        show as placeholder images on the site.
+        """
+        if not self.uploads_dir:
+            self.log("  no --uploads folder given, so no files were copied (placeholders will show)")
+            return
+        if not self.uploads_dir.is_dir():
+            raise FileNotFoundError(f"Uploads folder not found: {self.uploads_dir}")
+        target = Path(settings.MEDIA_ROOT) / "ipb"
+        copied = present = 0
+        missing = []
+        self.log("  finding the files the site uses...")
+        wanted = sorted(self.referenced_files())
+        self.log(f"  {len(wanted)} files to check")
+        for done, rel in enumerate(wanted, 1):
+            if done % 1000 == 0:
+                self.log(f"    {done}/{len(wanted)} checked, {copied} copied, {len(missing)} missing")
+            src = (self.uploads_dir / rel).resolve()
+            if not src.is_relative_to(self.uploads_dir.resolve()):
+                continue  # never follow paths outside the uploads folder
+            dest = target / rel
+            if not src.is_file():
+                missing.append(rel)
+                continue
+            if dest.is_file() and dest.stat().st_size == src.stat().st_size:
+                present += 1
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            copied += 1
+        self.done("files copied", copied)
+        self.done("files already present", present)
+        self.done("files missing in IPB uploads", len(missing))
+        for rel in missing[:20]:
+            self.log(f"    missing: {rel}")
+        if len(missing) > 20:
+            self.log(f"    ...and {len(missing) - 20} more")
+
+    def import_gallery(self):
+        """IPB Gallery: categories, permissions, albums, images and comments."""
+        if not self.src.has_table("gallery_images"):
+            self.log("  no gallery tables, skipping")
+            return
+        names = self.words()
+        users = self.user_map()
+
+        cats = []
+        for row in self.src.query("SELECT * FROM {t:gallery_categories} ORDER BY category_id"):
+            cid = row["category_id"]
+            parent = row.get("category_parent_id")
+            cats.append(GalleryCategory(
+                id=cid, ipb_id=cid,
+                name=(names.get(f"gallery_category_{cid}") or f"Category {cid}")[:255],
+                description=rewrite_html(names.get(f"gallery_category_{cid}_desc", ""), self.old_urls),
+                slug=(row.get("category_name_seo") or "")[:255] or "category",
+                parent_id=parent or None,
+                sort_order=row.get("category_position") or 0,
+            ))
+        self.upsert(GalleryCategory, cats, ["id"], ["ipb_id", "name", "description", "slug", "parent", "sort_order"])
+        cat_ids = {c.id for c in cats}
+
+        groups = dict(MemberGroup.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
+        grants = defaultdict(dict)
+        for row in self.src.query(
+            "SELECT * FROM {t:core_permission_index} WHERE app = 'gallery' AND perm_type = 'category'"
+        ):
+            if row["perm_type_id"] not in cat_ids:
+                continue
+            # perm_2 is "view images"; fall back to "see category" when it's empty.
+            columns = {"can_view": row.get("perm_2") or row.get("perm_view"),
+                       "can_upload": row.get("perm_3"), "can_comment": row.get("perm_4")}
+            for field, value in columns.items():
+                value = (value or "").strip()
+                for g in (groups.keys() if value == "*" else id_list(value)):
+                    if g in groups:
+                        grants[(row["perm_type_id"], groups[g])][field] = True
+        CategoryPermission.objects.filter(category_id__in=cat_ids, group__ipb_id__isnull=False).delete()
+        CategoryPermission.objects.bulk_create([
+            CategoryPermission(category_id=c, group_id=g, can_view=f.get("can_view", False),
+                               can_upload=f.get("can_upload", False), can_comment=f.get("can_comment", False))
+            for (c, g), f in grants.items()
+        ])
+
+        albums = []
+        for rows in self.src.batches("gallery_albums", "album_id", batch_size=self.batch_size):
+            for row in rows:
+                if row["album_category_id"] not in cat_ids:
+                    continue
+                albums.append(GalleryAlbum(
+                    id=row["album_id"], ipb_id=row["album_id"], category_id=row["album_category_id"],
+                    owner_id=users.get(row.get("album_owner_id")),
+                    name=(row.get("album_name") or "")[:255] or "Album",
+                    slug=(row.get("album_name_seo") or "")[:255] or "album",
+                    description=rewrite_html(row.get("album_description") or "", self.old_urls),
+                    # IPB album_type: 1 public, 2 private, 3 restricted to chosen members.
+                    visibility=GalleryAlbum.PUBLIC if (row.get("album_type") or 1) == 1 else GalleryAlbum.PRIVATE,
+                    created_at=from_unix(row.get("album_last_img_date")) or from_unix(1),
+                ))
+        self.upsert(GalleryAlbum, albums, ["id"],
+                    ["ipb_id", "category", "owner", "name", "slug", "description", "visibility", "created_at"])
+        album_ids = {a.id for a in albums}
+
+        total = 0
+        for rows in self.src.batches("gallery_images", "image_id", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                if row["image_category_id"] not in cat_ids:
+                    continue
+                original = row.get("image_original_file_name") or row.get("image_masked_file_name") or ""
+                thumb = (row.get("image_small_file_name") or row.get("image_thumb_file_name")
+                         or row.get("image_medium_file_name") or "")
+                objs.append(GalleryImage(
+                    id=row["image_id"], ipb_id=row["image_id"], category_id=row["image_category_id"],
+                    album_id=row.get("image_album_id") if row.get("image_album_id") in album_ids else None,
+                    uploader_id=users.get(row.get("image_member_id")),
+                    title=(row.get("image_caption") or "")[:255] or "Image",
+                    slug=(row.get("image_caption_seo") or "")[:255] or "image",
+                    description=rewrite_html(row.get("image_description") or "", self.old_urls),
+                    file=f"ipb/{original}" if original else "",
+                    thumbnail=f"ipb/{thumb}" if thumb else "",
+                    created_at=from_unix(row.get("image_date")) or from_unix(1),
+                    view_count=row.get("image_views") or 0,
+                    is_hidden=row.get("image_approved", 1) != 1,
+                ))
+            self.upsert(GalleryImage, objs, ["id"],
+                        ["ipb_id", "category", "album", "uploader", "title", "slug", "description", "file",
+                         "thumbnail", "created_at", "view_count", "is_hidden"])
+            total += len(objs)
+        GalleryImage.objects.filter(ipb_id__isnull=False, uploader__isnull=False, uploader_name="").update(
+            uploader_name=Subquery(User.objects.filter(pk=OuterRef("uploader_id")).values("username")[:1])
+        )
+
+        image_ids = set(GalleryImage.objects.values_list("pk", flat=True))
+        comments = 0
+        if self.src.has_table("gallery_comments"):
+            for rows in self.src.batches("gallery_comments", "comment_id", batch_size=self.batch_size):
+                objs = [
+                    GalleryComment(
+                        ipb_id=row["comment_id"], image_id=row["comment_img_id"],
+                        author_id=users.get(row.get("comment_author_id")),
+                        author_name=(row.get("comment_author_name") or "")[:255],
+                        content=rewrite_html(row.get("comment_text") or "", self.old_urls),
+                        created_at=from_unix(row.get("comment_post_date")) or from_unix(1),
+                        ip_address=clean_ip(row.get("comment_ip_address")),
+                        is_hidden=row.get("comment_approved", 1) != 1,
+                    )
+                    for row in rows if row["comment_img_id"] in image_ids
+                ]
+                self.upsert(GalleryComment, objs, ["ipb_id"],
+                            ["image", "author", "author_name", "content", "created_at", "ip_address", "is_hidden"])
+                comments += len(objs)
+        self.done("gallery categories", len(cats))
+        self.done("gallery albums", len(albums))
+        self.done("gallery images", total)
+        self.done("gallery comments", comments)
+
+    def import_messages(self):
+        users = self.user_map()
+        convos = []
+        for rows in self.src.batches("core_message_topics", "mt_id", batch_size=self.batch_size):
+            for row in rows:
+                if row.get("mt_is_deleted"):
+                    continue
+                created = from_unix(row.get("mt_date")) or from_unix(1)
+                convos.append(
+                    Conversation(
+                        id=row["mt_id"],
+                        ipb_id=row["mt_id"],
+                        title=(row.get("mt_title") or "")[:255] or "(no subject)",
+                        starter_id=users.get(row.get("mt_starter_id")),
+                        created_at=created,
+                        last_message_at=from_unix(row.get("mt_last_post_time")) or created,
+                    )
+                )
+        self.upsert(
+            Conversation, convos, ["id"],
+            ["ipb_id", "title", "starter", "created_at", "last_message_at"],
+        )
+        convo_ids = {c.id for c in convos}
+
+        participants = []
+        for rows in self.src.batches(
+            "core_message_topic_user_map", "map_id", batch_size=self.batch_size
+        ):
+            for row in rows:
+                user_id = users.get(row["map_user_id"])
+                if user_id and row["map_topic_id"] in convo_ids:
+                    participants.append(
+                        Participant(
+                            conversation_id=row["map_topic_id"],
+                            user_id=user_id,
+                            last_read_at=from_unix(row.get("map_read_time")),
+                            has_left=not row.get("map_user_active", 1),
+                        )
+                    )
+        self.upsert(
+            Participant, participants, ["conversation", "user"], ["last_read_at", "has_left"]
+        )
+
+        total = skipped = 0
+        for rows in self.src.batches("core_message_posts", "msg_id", batch_size=self.batch_size):
+            objs = [
+                Message(
+                    id=row["msg_id"],
+                    ipb_id=row["msg_id"],
+                    conversation_id=row["msg_topic_id"],
+                    author_id=users.get(row.get("msg_author_id")),
+                    content=rewrite_html(row.get("msg_post") or "", self.old_urls),
+                    created_at=from_unix(row.get("msg_date")) or from_unix(1),
+                    ip_address=clean_ip(row.get("msg_ip_address")),
+                )
+                for row in rows
+                if row["msg_topic_id"] in convo_ids
+            ]
+            self.upsert(
+                Message, objs, ["id"],
+                ["ipb_id", "conversation", "author", "content", "created_at", "ip_address"],
+            )
+            total += len(objs)
+            skipped += len(rows) - len(objs)
+        if skipped:
+            self.log(f"  skipped {skipped} messages in deleted or missing conversations")
+        self.done("conversations", len(convos))
+        self.done("conversation participants", len(participants))
+        self.done("private messages", total)
+
+    def import_pages(self):
+        """Pages from IPB's Pages app (cms_pages), such as the welcome page."""
+        if not self.src.has_table("cms_pages"):
+            self.log("  no cms_pages table, skipping")
+            return
+        total = 0
+        has_home = Page.objects.filter(is_home=True, ipb_id__isnull=True).exists()
+        for row in self.src.query("SELECT * FROM {t:cms_pages} ORDER BY page_id"):
+            # Page builder pages hold block tags rather than text; keep the HTML.
+            content = CMS_TAG_RE.sub("", row.get("page_content") or "").strip()
+            title = (row.get("page_title") or row.get("page_name") or "").strip()[:255]
+            slug = slugify(row.get("page_seo_name") or title)[:100] or f"page-{row['page_id']}"
+            if Page.objects.filter(slug=slug).exclude(ipb_id=row["page_id"]).exists():
+                slug = f"{slug}-{row['page_id']}"[:100]
+            page, created = Page.objects.get_or_create(
+                ipb_id=row["page_id"], defaults={"title": title or slug, "slug": slug}
+            )
+            if created:
+                page.content = rewrite_html(content, self.old_urls)
+                page.is_home = bool(row.get("page_default")) and not has_home
+                page.save()
+            total += 1
+        self.done("pages (new ones only; edits made here are kept)", total)
+
+    def import_emoticons(self):
+        """IPB's emoticons, for the chatbox's smiley picker."""
+        if not self.src.has_table("core_emoticons"):
+            self.log("  no core_emoticons table, skipping")
+            return
+        taken = set(Emoticon.objects.filter(ipb_id__isnull=True).values_list("code", flat=True))
+        objs, seen = [], set()
+        rows = self.src.query("SELECT * FROM {t:core_emoticons} ORDER BY emo_set_position, emo_position, id")
+        for position, row in enumerate(rows):
+            code = (row.get("typed") or "").strip()[:50]
+            image = (row.get("image") or "").strip().lstrip("/")
+            if not code or not image or code in seen or code in taken:
+                continue
+            seen.add(code)
+            if "/" not in image:
+                image = f"emoticons/{image}"
+            objs.append(Emoticon(
+                ipb_id=row["id"], code=code, image=f"ipb/{image}", position=position,
+                in_picker=bool(row.get("clickable", 1)),
+            ))
+        self.upsert(Emoticon, objs, ["ipb_id"], ["code", "image", "position", "in_picker"])
+        self.done("emoticons", len(objs))
+
+    def import_events(self):
+        """Calendar events. Yearly repeats are kept; other repeats keep their first date only."""
+        if not self.src.has_table("calendar_events"):
+            self.log("  no calendar_events table, skipping")
+            return
+        users = self.user_map()
+        objs, other_repeats = [], 0
+        for row in self.src.query("SELECT * FROM {t:calendar_events} ORDER BY event_id"):
+            if row.get("event_approved") is not None and int(row.get("event_approved") or 0) != 1:
+                continue
+            start = ipb_datetime(row.get("event_start_date"))
+            if not start:
+                continue
+            rule = (row.get("event_recurring") or "").upper()
+            yearly = "FREQ=YEARLY" in rule
+            if rule and not yearly:
+                other_repeats += 1
+            objs.append(Event(
+                ipb_id=row["event_id"],
+                title=(row.get("event_title") or "Event").strip()[:255],
+                description=rewrite_html(row.get("event_content") or "", self.old_urls),
+                start=start,
+                end=ipb_datetime(row.get("event_end_date")),
+                all_day=bool(row.get("event_all_day")),
+                repeats_yearly=yearly,
+                author_id=users.get(row.get("event_member_id")),
+                created_at=from_unix(row.get("event_saved")) or start,
+            ))
+        self.upsert(Event, objs, ["ipb_id"],
+                    ["title", "description", "start", "end", "all_day", "repeats_yearly", "author"])
+        self.done("events", len(objs))
+        if other_repeats:
+            self.log(f"  {other_repeats} events repeat weekly or monthly in IPB; only their first date was kept")
+
+    def import_recount(self):
+        """Recalculate the counters shown on forum and topic lists."""
+        post_counts = dict(
+            Post.objects.filter(is_hidden=False)
+            .values("topic").annotate(n=Count("pk")).values_list("topic", "n")
+        )
+        topics = list(Topic.objects.only("pk", "reply_count", "forum_id", "is_hidden"))
+        for topic in topics:
+            topic.reply_count = max(post_counts.get(topic.pk, 0) - 1, 0)
+        Topic.objects.bulk_update(topics, ["reply_count"], batch_size=self.batch_size)
+
+        forum_stats = defaultdict(lambda: [0, 0])
+        for topic in topics:
+            if not topic.is_hidden:
+                forum_stats[topic.forum_id][0] += 1
+                forum_stats[topic.forum_id][1] += post_counts.get(topic.pk, 0)
+        last_posts = (
+            Post.objects.filter(is_hidden=False, topic__forum=OuterRef("pk"), topic__is_hidden=False)
+            .order_by("-created_at", "-pk").values("pk")[:1]
+        )
+        forums = list(Forum.objects.annotate(latest=Subquery(last_posts)))
+        for forum in forums:
+            forum.topic_count, forum.post_count = forum_stats.get(forum.pk, (0, 0))
+            forum.last_post_id = forum.latest
+        Forum.objects.bulk_update(forums, ["topic_count", "post_count", "last_post"])
+        self.done("recounted forums", len(forums))
+
+    def reset_sequences(self):
+        """Explicit ids were inserted, so move Postgres sequences past them."""
+        sql = connection.ops.sequence_reset_sql(
+            no_style(),
+            [Forum, Topic, Post, Attachment, Conversation, Message, User, MemberGroup, Page,
+             GalleryCategory, GalleryAlbum, GalleryImage, GalleryComment],
+        )
+        if sql:
+            with connection.cursor() as cursor:
+                for statement in sql:
+                    cursor.execute(statement)
+
+    # Verification --------------------------------------------------------
+
+    def verify(self):
+        """Compare row counts in IPB with what was imported."""
+        checks = [
+            ("members", self.src.count("core_members"), User.objects.filter(ipb_id__isnull=False).count()),
+            ("forums", self.src.count("forums_forums"), Forum.objects.filter(ipb_id__isnull=False).count()),
+            ("topics", self.src.count("forums_topics", "state <> 'link' OR state IS NULL"),
+             Topic.objects.filter(ipb_id__isnull=False).count()),
+            ("posts", self.src.count("forums_posts"), Post.objects.filter(ipb_id__isnull=False).count()),
+            ("conversations", self.src.count("core_message_topics", "mt_is_deleted = 0"),
+             Conversation.objects.filter(ipb_id__isnull=False).count()),
+            # Messages in deleted conversations, or whose conversation is gone,
+            # can't be read in IPB either, so they aren't imported.
+            ("private messages", self.src.query(
+                "SELECT COUNT(*) AS n FROM {t:core_message_posts} p "
+                "JOIN {t:core_message_topics} t ON t.mt_id = p.msg_topic_id "
+                "WHERE t.mt_is_deleted = 0"
+            )[0]["n"], Message.objects.filter(ipb_id__isnull=False).count()),
+        ]
+        return checks
+

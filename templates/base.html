@@ -1,0 +1,93 @@
+{% load static %}<!doctype html>
+<html lang="en"{% if THEME %} data-theme="{{ THEME }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Forums{% endblock %} - {{ SITE_NAME|default:"Forums" }}</title>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+  <link rel="stylesheet" href="{% static 'css/themes.css' %}">
+  {% if THEME_FONTS %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?{{ THEME_FONTS }}&amp;display=swap">{% endif %}
+  {% block head %}{% endblock %}
+</head>
+{% with section=request.resolver_match.namespace %}
+<body>
+  <header class="site-header">
+    <div class="header-top wrap">
+      {% with banner=site_banner %}{% if banner %}
+      <a class="brand banner" href="{% if banner.link %}{{ banner.link }}{% else %}{% url 'pages:home' %}{% endif %}">
+        <img src="{{ banner.image.url }}" alt="{{ banner.alt_text|default:SITE_NAME }}">
+      </a>
+      {% else %}
+      <a class="brand" href="{% url 'pages:home' %}">
+        {% if SITE_LOGO %}<img src="{{ SITE_LOGO }}" alt="{{ SITE_NAME }}">{% else %}{{ SITE_NAME|default:"Forums" }}{% endif %}
+      </a>
+      {% endif %}{% endwith %}
+      <div class="user-bar">
+        {% if user.is_authenticated %}
+          {% if user.can_use_messages %}
+          <a class="user-link" href="{% url 'messaging:inbox' %}" title="Messages">Messages{% with n=unread_message_count %}{% if n %} <span class="count">{{ n }}</span>{% endif %}{% endwith %}</a>
+          {% endif %}
+          {% if user.is_staff %}<a class="user-link" href="{% url 'admin:index' %}">Admin</a>{% endif %}
+          <a class="user-link user-name" href="{{ user.get_absolute_url }}">{{ user.username }}</a>
+          <form method="post" action="{% url 'accounts:logout' %}" class="inline">
+            {% csrf_token %}<button type="submit" class="user-link">Sign out</button>
+          </form>
+        {% else %}
+          <a class="user-link" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Existing user? Sign in</a>
+          <a class="button primary small" href="{% url 'accounts:register' %}">Sign up</a>
+        {% endif %}
+      </div>
+    </div>
+    <nav class="main-nav">
+      <div class="wrap nav-row">
+        <ul class="nav-tabs">
+          <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'events' %} class="active"{% endif %}>Browse</a></li>
+          {% for p in nav_pages %}<li><a href="{{ p.get_absolute_url }}"{% if section == 'pages' and request.path == p.get_absolute_url %} class="active"{% endif %}>{{ p.title }}</a></li>{% endfor %}
+          <li><a href="{% url 'forums:index' %}#chatbox">Chat</a></li>
+        </ul>
+        <form class="nav-search" action="{% url 'forums:search' %}" method="get" role="search">
+          <input type="search" name="q" placeholder="Search..." aria-label="Search" value="{{ request.GET.q|default:'' }}">
+          <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg></button>
+        </form>
+      </div>
+    </nav>
+    {% if section == 'forums' or section == 'gallery' or section == 'events' %}
+    <nav class="sub-nav">
+      <ul class="wrap">
+        <li><a href="{% url 'forums:index' %}"{% if section == 'forums' %} class="active"{% endif %}>Forums</a></li>
+        <li><a href="{% url 'gallery:index' %}"{% if section == 'gallery' %} class="active"{% endif %}>Gallery</a></li>
+        <li><a href="{% url 'events:index' %}"{% if section == 'events' %} class="active"{% endif %}>Calendar</a></li>
+        <li><a href="{% url 'forums:search' %}">Search</a></li>
+      </ul>
+    </nav>
+    {% endif %}
+  </header>
+  <main class="wrap">
+    {% if messages %}
+    <ul class="flash">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="{% url 'pages:home' %}">{{ SITE_NAME|default:"Forums" }}</a>
+      <span class="muted">·</span>
+      <a href="{% url 'forums:index' %}">Forums</a>
+      <span class="muted">·</span>
+      <a href="{% url 'gallery:index' %}">Gallery</a>
+      <span class="muted">·</span>
+      <a href="{% url 'events:index' %}">Calendar</a>
+      <form class="theme-picker" method="post" action="{% url 'accounts:set_theme' %}">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <label for="theme-select">Theme</label>
+        <select id="theme-select" name="theme">{% for key, name in THEME_CHOICES %}<option value="{{ key }}"{% if key == THEME %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        <button type="submit" class="button small">Apply</button>
+      </form>
+    </div>
+  </footer>
+  <script src="{% static 'js/embeds.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+{% endwith %}
+</html>

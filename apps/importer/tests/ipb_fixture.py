@@ -1,0 +1,195 @@
+"""A tiny IPB 4 database in SQLite, with the tables and columns the importer reads."""
+
+import sqlite3
+
+from apps.importer.source import Source
+
+SCHEMA = """
+CREATE TABLE ibf_core_sys_lang (lang_id INTEGER, lang_default INTEGER);
+CREATE TABLE ibf_core_sys_lang_words (lang_id INTEGER, word_key TEXT, word_default TEXT, word_custom TEXT);
+CREATE TABLE ibf_core_sys_conf_settings (conf_key TEXT, conf_value TEXT, conf_default TEXT);
+CREATE TABLE ibf_core_groups (g_id INTEGER, prefix TEXT, suffix TEXT, g_access_cp INTEGER,
+    g_is_supmod INTEGER, g_use_pm INTEGER);
+CREATE TABLE ibf_core_members (member_id INTEGER, name TEXT, email TEXT, members_pass_hash TEXT,
+    members_pass_salt TEXT, joined INTEGER, last_visit INTEGER, last_activity INTEGER,
+    member_group_id INTEGER, mgroup_others TEXT, member_title TEXT, signature TEXT,
+    pp_main_photo TEXT, member_posts INTEGER, temp_ban INTEGER, bday_day INTEGER, bday_month INTEGER,
+    bday_year INTEGER);
+CREATE TABLE ibf_forums_forums (id INTEGER, parent_id INTEGER, position INTEGER, name_seo TEXT, icon TEXT);
+CREATE TABLE ibf_core_permission_index (app TEXT, perm_type TEXT, perm_type_id INTEGER,
+    perm_view TEXT, perm_2 TEXT, perm_3 TEXT, perm_4 TEXT, perm_5 TEXT, perm_6 TEXT);
+CREATE TABLE ibf_forums_topics (tid INTEGER, forum_id INTEGER, title TEXT, title_seo TEXT,
+    starter_id INTEGER, starter_name TEXT, start_date INTEGER, last_post INTEGER, pinned INTEGER,
+    state TEXT, approved INTEGER, views INTEGER, posts INTEGER, moved_to TEXT);
+CREATE TABLE ibf_forums_posts (pid INTEGER, topic_id INTEGER, author_id INTEGER, author_name TEXT,
+    post TEXT, post_date INTEGER, edit_time INTEGER, edit_name TEXT, ip_address TEXT,
+    new_topic INTEGER, queued INTEGER);
+CREATE TABLE ibf_core_attachments (attach_id INTEGER, attach_location TEXT, attach_file TEXT,
+    attach_member_id INTEGER, attach_filesize INTEGER, attach_is_image INTEGER,
+    attach_date INTEGER, attach_hits INTEGER);
+CREATE TABLE ibf_core_attachments_map (attachment_id INTEGER, location_key TEXT, id1 INTEGER, id2 INTEGER);
+CREATE TABLE ibf_core_message_topics (mt_id INTEGER, mt_title TEXT, mt_starter_id INTEGER,
+    mt_date INTEGER, mt_last_post_time INTEGER, mt_is_deleted INTEGER);
+CREATE TABLE ibf_core_message_topic_user_map (map_id INTEGER, map_user_id INTEGER,
+    map_topic_id INTEGER, map_read_time INTEGER, map_user_active INTEGER);
+CREATE TABLE ibf_cms_pages (page_id INTEGER, page_seo_name TEXT, page_title TEXT,
+    page_content TEXT, page_default INTEGER);
+CREATE TABLE ibf_gallery_categories (category_id INTEGER, category_parent_id INTEGER,
+    category_name_seo TEXT, category_position INTEGER);
+CREATE TABLE ibf_gallery_albums (album_id INTEGER, album_category_id INTEGER, album_owner_id INTEGER,
+    album_name TEXT, album_name_seo TEXT, album_description TEXT, album_type INTEGER,
+    album_last_img_date INTEGER);
+CREATE TABLE ibf_gallery_images (image_id INTEGER, image_category_id INTEGER, image_album_id INTEGER,
+    image_member_id INTEGER, image_caption TEXT, image_caption_seo TEXT, image_description TEXT,
+    image_masked_file_name TEXT, image_original_file_name TEXT, image_small_file_name TEXT,
+    image_thumb_file_name TEXT, image_medium_file_name TEXT, image_date INTEGER, image_views INTEGER,
+    image_approved INTEGER);
+CREATE TABLE ibf_gallery_comments (comment_id INTEGER, comment_img_id INTEGER, comment_author_id INTEGER,
+    comment_author_name TEXT, comment_text TEXT, comment_post_date INTEGER, comment_approved INTEGER,
+    comment_ip_address TEXT);
+CREATE TABLE ibf_core_emoticons (id INTEGER, typed TEXT, image TEXT, clickable INTEGER,
+    emo_set TEXT, emo_position INTEGER, emo_set_position INTEGER);
+CREATE TABLE ibf_calendar_events (event_id INTEGER, event_member_id INTEGER, event_title TEXT,
+    event_content TEXT, event_start_date TEXT, event_end_date TEXT, event_all_day INTEGER,
+    event_recurring TEXT, event_approved INTEGER, event_saved INTEGER);
+CREATE TABLE ibf_core_message_posts (msg_id INTEGER, msg_topic_id INTEGER, msg_author_id INTEGER,
+    msg_post TEXT, msg_date INTEGER, msg_ip_address TEXT);
+"""
+
+T = 1_600_000_000  # a fixed unix time
+
+
+def insert(db, table, **row):
+    columns = ", ".join(row)
+    marks = ", ".join("?" for _ in row)
+    db.execute(f"INSERT INTO ibf_{table} ({columns}) VALUES ({marks})", tuple(row.values()))
+
+
+def build(bcrypt_hash):
+    db = sqlite3.connect(":memory:")
+    db.executescript(SCHEMA)
+    insert(db, "core_sys_lang", lang_id=1, lang_default=1)
+    for key, text in {
+        "core_group_2": "Guests", "core_group_3": "Members", "core_group_4": "Administrators",
+        "core_group_6": "Moderators", "core_group_7": "VIP",
+        "forums_forum_1": "General", "forums_forum_2": "Chit Chat",
+        "forums_forum_2_desc": "<p>Talk about anything</p>", "forums_forum_3": "VIP Lounge",
+        "gallery_category_1": "Screenshots", "gallery_category_2": "Staff pics",
+    }.items():
+        insert(db, "core_sys_lang_words", lang_id=1, word_key=key, word_default=text, word_custom="")
+    # A second language's words must be ignored.
+    insert(db, "core_sys_lang_words", lang_id=2, word_key="core_group_3", word_default="Mitglieder", word_custom="")
+    insert(db, "core_sys_conf_settings", conf_key="guest_group", conf_value="2", conf_default="2")
+
+    for g_id, cp, supmod in [(2, 0, 0), (3, 0, 0), (4, 1, 1), (6, 0, 1), (7, 0, 0)]:
+        insert(db, "core_groups", g_id=g_id, prefix="", suffix="", g_access_cp=cp, g_is_supmod=supmod, g_use_pm=1)
+
+    members = [
+        (1, "Ada", 4, "", bcrypt_hash, ""),
+        (2, "Alice", 3, ",7,", "5f4dcc3b5aa765d61d8327deb882cf99", "s@lt"),
+        (3, "Banned Bob", 3, "", "", ""),
+    ]
+    for member_id, name, group, others, pw_hash, salt in members:
+        insert(db, "core_members", member_id=member_id, name=name, email=f"{member_id}@example.com",
+               members_pass_hash=pw_hash, members_pass_salt=salt, joined=T, last_visit=T + 50,
+               last_activity=T + 60, member_group_id=group, mgroup_others=others,
+               member_title="", signature="<p>sig</p>", pp_main_photo="monthly_2020_01/av.png",
+               member_posts=2, temp_ban=-1 if member_id == 3 else 0,
+               bday_day=14 if member_id == 2 else 0, bday_month=7 if member_id == 2 else 0,
+               bday_year=1970 if member_id == 2 else 0)
+
+    insert(db, "forums_forums", id=1, parent_id=-1, position=1, name_seo="general")
+    insert(db, "forums_forums", id=2, parent_id=1, position=1, name_seo="chit-chat", icon="monthly_2021_03/chat-icon.png")
+    insert(db, "forums_forums", id=3, parent_id=1, position=2, name_seo="vip-lounge")
+    for fid, view in [(1, "*"), (2, "*"), (3, ",7,")]:
+        insert(db, "core_permission_index", app="forums", perm_type="forum", perm_type_id=fid,
+               perm_view=view, perm_2=view, perm_3=",3,4,6," if fid == 2 else ",7,",
+               perm_4=",3,4,", perm_5="", perm_6="*")
+
+    topics = [
+        # tid, forum, title, state, approved, moved_to
+        (10, 2, "Welcome", "open", 1, None),
+        (11, 2, "Locked topic", "closed", 1, None),
+        (12, 2, "Moved link", "link", 1, "20&3"),
+        (13, 3, "VIP only", "open", 1, None),
+        (14, 2, "Hidden topic", "open", -1, None),
+    ]
+    for tid, forum, title, state, approved, moved in topics:
+        insert(db, "forums_topics", tid=tid, forum_id=forum, title=title, title_seo=title.lower().replace(" ", "-"),
+               starter_id=1, starter_name="Ada", start_date=T, last_post=T + 100, pinned=1 if tid == 10 else 0,
+               state=state, approved=approved, views=5, posts=1, moved_to=moved)
+
+    posts = [
+        (100, 10, 1, "Ada", '<p>Hello <a href="<___base_url___>/topic/11-locked-topic/">see</a></p>'
+                            '<p><img src="<___base_url___>/applications/core/interface/js/spacer.png" '
+                            'data-src="<fileStore.core_Attachment>/monthly_2020_01/pic.jpg"></p>', 1, 0),
+        (101, 10, 2, "Alice", '<a href="https://old.example.com/applications/core/interface/file/'
+                              'attachment.php?id=500">file.zip</a> and https://old.example.com/forum/2-chit-chat/',
+         0, 0),
+        (102, 10, 0, "Guest", "<p>queued</p>", 0, 1),
+        (103, 11, 1, "Ada", "<p>locked</p>", 1, 0),
+        (104, 13, 2, "Alice", "<p>vip</p>", 1, 0),
+        (105, 99, 2, "Alice", "<p>orphan</p>", 1, 0),
+    ]
+    for pid, tid, author, name, body, first, queued in posts:
+        insert(db, "forums_posts", pid=pid, topic_id=tid, author_id=author, author_name=name, post=body,
+               post_date=T + pid, edit_time=0, edit_name="", ip_address="10.0.0.1" if pid != 101 else "junk",
+               new_topic=first, queued=queued)
+
+    insert(db, "core_attachments", attach_id=500, attach_location="monthly_2020_01/file.zip",
+           attach_file="file.zip", attach_member_id=2, attach_filesize=1234, attach_is_image=0,
+           attach_date=T, attach_hits=3)
+    insert(db, "core_attachments_map", attachment_id=500, location_key="forums_Forums", id1=10, id2=101)
+
+    insert(db, "core_message_topics", mt_id=7, mt_title="Hi Alice", mt_starter_id=1, mt_date=T,
+           mt_last_post_time=T + 10, mt_is_deleted=0)
+    insert(db, "core_message_topics", mt_id=8, mt_title="Deleted", mt_starter_id=1, mt_date=T,
+           mt_last_post_time=T, mt_is_deleted=1)
+    insert(db, "core_message_topic_user_map", map_id=1, map_user_id=1, map_topic_id=7, map_read_time=T + 10, map_user_active=1)
+    insert(db, "core_message_topic_user_map", map_id=2, map_user_id=2, map_topic_id=7, map_read_time=0, map_user_active=1)
+    insert(db, "core_message_posts", msg_id=70, msg_topic_id=7, msg_author_id=1, msg_post="<p>Hey</p>",
+           msg_date=T + 10, msg_ip_address="10.0.0.2")
+    # In a deleted conversation, and in one that no longer exists: both skipped.
+    insert(db, "core_message_posts", msg_id=71, msg_topic_id=8, msg_author_id=1, msg_post="<p>Gone</p>",
+           msg_date=T, msg_ip_address="")
+    insert(db, "core_message_posts", msg_id=72, msg_topic_id=99, msg_author_id=1, msg_post="<p>Orphan</p>",
+           msg_date=T, msg_ip_address="")
+    insert(db, "gallery_categories", category_id=1, category_parent_id=0, category_name_seo="screenshots", category_position=1)
+    insert(db, "gallery_categories", category_id=2, category_parent_id=0, category_name_seo="staff-pics", category_position=2)
+    insert(db, "core_permission_index", app="gallery", perm_type="category", perm_type_id=1,
+           perm_view="*", perm_2="*", perm_3=",3,", perm_4=",3,", perm_5="", perm_6="")
+    insert(db, "core_permission_index", app="gallery", perm_type="category", perm_type_id=2,
+           perm_view=",4,", perm_2=",4,", perm_3=",4,", perm_4=",4,", perm_5="", perm_6="")
+    insert(db, "gallery_albums", album_id=5, album_category_id=1, album_owner_id=2, album_name="Alice's dogfights",
+           album_name_seo="alices-dogfights", album_description="", album_type=1, album_last_img_date=T)
+    insert(db, "gallery_albums", album_id=6, album_category_id=1, album_owner_id=2, album_name="Secret album",
+           album_name_seo="secret-album", album_description="", album_type=2, album_last_img_date=T)
+    for image_id, album, caption in [(40, 5, "Spitfire"), (41, 6, "Hidden one"), (42, 0, "Loose image")]:
+        insert(db, "gallery_images", image_id=image_id, image_category_id=1, image_album_id=album,
+               image_member_id=2, image_caption=caption, image_caption_seo=caption.lower().replace(" ", "-"),
+               image_description="<p>desc</p>", image_masked_file_name=f"monthly_2020_01/large.{image_id}.jpg",
+               image_original_file_name=f"monthly_2020_01/orig.{image_id}.jpg",
+               image_small_file_name=f"monthly_2020_01/small.{image_id}.jpg", image_thumb_file_name="",
+               image_medium_file_name="", image_date=T + image_id, image_views=7, image_approved=1)
+    insert(db, "gallery_comments", comment_id=900, comment_img_id=40, comment_author_id=1, comment_author_name="Ada",
+           comment_text="<p>Nice shot</p>", comment_post_date=T + 500, comment_approved=1, comment_ip_address="1.2.3.4")
+    insert(db, "cms_pages", page_id=1, page_seo_name="index.html", page_title="Welcome",
+           page_content='{block="who_online"}<h2>Welcome to the Home!</h2><p>Since 2006.</p>', page_default=1)
+    insert(db, "calendar_events", event_id=7, event_member_id=2, event_title="Game night",
+           event_content="<p>Bring your kite</p>", event_start_date="2021-03-05 20:00:00",
+           event_end_date="2021-03-05 23:00:00", event_all_day=0, event_recurring=None,
+           event_approved=1, event_saved=T)
+    insert(db, "calendar_events", event_id=8, event_member_id=1, event_title="Founding day",
+           event_content="", event_start_date="2006-06-01 00:00:00", event_end_date=None,
+           event_all_day=1, event_recurring="FREQ=YEARLY;INTERVAL=1", event_approved=1, event_saved=T)
+    insert(db, "calendar_events", event_id=9, event_member_id=1, event_title="Not approved",
+           event_content="", event_start_date="2021-01-01 00:00:00", event_end_date=None,
+           event_all_day=1, event_recurring=None, event_approved=0, event_saved=T)
+    insert(db, "core_emoticons", id=1, typed=":)", image="emoticons/smile.png", clickable=1,
+           emo_set="default", emo_position=1, emo_set_position=1)
+    insert(db, "core_emoticons", id=2, typed=":lol:", image="laugh.gif", clickable=0,
+           emo_set="default", emo_position=2, emo_set_position=1)
+    insert(db, "core_emoticons", id=3, typed=":)", image="emoticons/smile2.png", clickable=1,
+           emo_set="other", emo_position=1, emo_set_position=2)
+    db.commit()
+    return Source(db, prefix="ibf_", placeholder="?")

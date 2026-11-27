@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'events:index' %}">Calendar</a>{% if event %} <span>›</span> <a href="{{ event.get_absolute_url }}">{{ event.title }}</a>{% endif %}</nav>
+<div class="narrow">
+  <h1>{{ title }}</h1>
+  <form method="post" class="stacked">{% csrf_token %}{{ form.as_div }}<button class="button primary" type="submit">Save</button></form>
+</div>
+{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}
