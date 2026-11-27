@@ -137,3 +137,7 @@ passwords, and Django upgrades each hash to its own format on first login.
 ## Licence
 
 MIT. See [LICENSE](LICENSE). Bundled libraries in `static/vendor/` keep their own licences.
+
+Invision Community and Invision Power Board are trademarks of Invision Power
+Services, Inc. This project is not affiliated with or endorsed by them; it
+only reads data exported from their software.
