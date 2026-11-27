@@ -1,6 +1,8 @@
 from django.urls import path, re_path
 from django.views.generic import RedirectView
 
+from apps.pages import views as pages_views
+
 from . import views
 
 app_name = "forums"
@@ -23,6 +25,10 @@ urlpatterns = [
     re_path(r"^index\.html/?$", RedirectView.as_view(pattern_name="pages:home", permanent=True)),
     path("topic/<int:pk>/moderate/", views.moderate_topic, name="moderate_topic"),
     path("post/<int:pk>/moderate/", views.moderate_post, name="moderate_post"),
+    path("post/<int:pk>/motd/", views.add_to_motd, name="add_to_motd"),
+    path("post/<int:pk>/react/", views.react, name="react"),
+    # Under the forum's address (not the site root) so the web server proxies it.
+    path("motd/another/", pages_views.motd_another, name="motd_another"),
     path("search/", views.search, name="search"),
     path("ipb/attachment/<int:ipb_id>/", views.ipb_attachment, name="ipb_attachment"),
 ]

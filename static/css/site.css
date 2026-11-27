@@ -264,6 +264,30 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .gallery-grid li.gallery-empty { grid-column: 1 / -1; background: none; box-shadow: none; }
 .gallery-full { margin: 0 0 8px; text-align: center; background: var(--box); border-radius: var(--radius); padding: 12px; }
 .gallery-large { max-width: 100%; max-height: 80vh; }
+.gallery-full a[data-viewer] { cursor: zoom-in; }
+
+/* Full-screen image viewer (static/js/gallery.js). Always dark, whatever the theme. */
+.viewer-open, .viewer-open body { overflow: hidden; }
+.viewer { position: fixed; inset: 0; z-index: 1000; background: #0a0c10; color: #fff; }
+.viewer[hidden] { display: none; }
+.viewer-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.viewer-img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.viewer.actual .viewer-stage { display: block; overflow: auto; text-align: center; }
+.viewer.actual .viewer-img { max-width: none; max-height: none; margin: auto; display: block; }
+.viewer.dragging .viewer-stage, .viewer.dragging .viewer-img { cursor: grabbing !important; }
+.viewer-bar { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+.viewer-btn { background: rgba(0, 0, 0, 0.55); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 6px; padding: 7px 12px; font: 14px/1.2 system-ui, sans-serif; cursor: pointer; text-decoration: none; }
+.viewer-btn:hover, .viewer-btn:focus-visible { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.viewer-close { font-size: 18px; padding: 5px 11px; }
+.viewer-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 44px; color: #fff; text-decoration: none; background: rgba(0, 0, 0, 0.4); border-radius: 6px; }
+.viewer-nav:hover, .viewer-nav:focus-visible { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.viewer-prev { left: 10px; }
+.viewer-next { right: 10px; }
+.viewer.actual .viewer-nav { display: none; }
+@media (max-width: 600px) {
+  .viewer-nav { display: none; }
+  .viewer-bar { left: 10px; justify-content: flex-end; }
+}
 
 /* Footer */
 .site-footer { padding: 20px 0 30px; font-size: 13px; color: var(--muted); }
@@ -301,9 +325,32 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 }
 .post-body a, .site-page a, .crumbs a { color: var(--link-accent); }
 .side-more { margin: 8px 0 0; font-size: 14px; }
+.motd { margin: 0; }
+.motd blockquote { margin: 0; padding: 0 0 0 12px; border-left: 3px solid var(--accent); font-style: italic; line-height: 1.45; overflow-wrap: anywhere; }
+.motd figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.motd-refresh { flex: none; border: 1px solid var(--line); background: var(--box); color: var(--muted); border-radius: 50%; width: 28px; height: 28px; font-size: 16px; line-height: 1; cursor: pointer; }
+.motd-refresh:hover, .motd-refresh:focus-visible { color: var(--text); border-color: var(--accent); }
+.motd-refresh:disabled { opacity: 0.5; cursor: progress; }
 
 /* Theme picker in the footer */
 .theme-picker { display: inline-flex; align-items: center; gap: 6px; margin-left: 16px; }
 .theme-picker label { color: var(--muted); font-size: 13px; }
 .theme-picker select { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--input-bg); color: var(--text); }
 .theme-picker button.small { padding: 3px 10px; font-size: 13px; }
+
+/* Reactions under posts */
+.reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 14px; }
+.reaction-count { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--box); color: var(--text); cursor: default; }
+.reaction-count.mine { border-color: var(--accent); }
+.reaction-count img { display: block; }
+.react-form { display: inline; margin: 0; }
+.react-picker { display: inline-block; position: relative; }
+.react-picker summary { list-style: none; cursor: pointer; color: var(--muted); padding: 2px 4px; }
+.react-picker summary::-webkit-details-marker { display: none; }
+.react-picker[open] summary { color: var(--text); }
+.react-choices { position: absolute; z-index: 20; bottom: calc(100% + 4px); left: 0; display: flex; width: max-content; gap: 2px; padding: 4px; background: var(--box); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.react-choices button { border: 0; background: none; padding: 3px; border-radius: 50%; cursor: pointer; line-height: 0; transition: transform 0.1s; }
+.react-choices button:hover, .react-choices button:focus-visible { transform: scale(1.25); background: var(--box-alt); }
+.react-choices button.mine { background: var(--accent); }
+.react-choices img, .reaction-count img { max-width: none; flex: none; }
+

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Attachment, Forum, ForumPermission, Post, Topic
+from .models import Attachment, Forum, ForumPermission, Post, Reaction, Topic
 
 
 class ForumPermissionInline(admin.TabularInline):
@@ -40,3 +40,16 @@ class PostAdmin(admin.ModelAdmin):
 class AttachmentAdmin(admin.ModelAdmin):
     list_display = ("original_name", "post", "size", "uploaded_at")
     raw_id_fields = ("post", "uploader")
+
+
+@admin.register(Reaction)
+class ReactionAdmin(admin.ModelAdmin):
+    list_display = ("name", "picture", "emoji", "position", "is_active", "is_laugh")
+    list_editable = ("position", "is_active", "is_laugh")
+    readonly_fields = ("ipb_id",)
+
+    @admin.display(description="Picture")
+    def picture(self, obj):
+        from django.utils.html import format_html
+
+        return format_html('<img src="{}" alt="" width="24" height="24">', obj.image_url)

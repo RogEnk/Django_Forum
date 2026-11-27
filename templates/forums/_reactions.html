@@ -1,0 +1,20 @@
+<div class="reactions" id="reactions-{{ post.pk }}">
+  {% for reaction, count, names, others in post.reaction_summary %}
+  <span class="reaction-count{% if post.my_reaction == reaction.pk %} mine{% endif %}" title="{{ reaction.name }}: {{ names|join:', ' }}{% if others %} and {{ others }} more{% endif %}">
+    <img src="{{ reaction.image_url }}" alt="{{ reaction.name }}" width="20" height="20"> {{ count }}
+  </span>
+  {% endfor %}
+  {% if post.can_react %}
+  <form method="post" action="{% url 'forums:react' post.pk %}" class="react-form">
+    {% csrf_token %}
+    <details class="react-picker">
+      <summary class="link">{% if post.my_reaction %}Change reaction{% else %}React{% endif %}</summary>
+      <div class="react-choices">
+        {% for reaction in post.reaction_choices %}
+        <button name="reaction" value="{{ reaction.pk }}" title="{{ reaction.name }}{% if post.my_reaction == reaction.pk %} (click to take back){% endif %}"{% if post.my_reaction == reaction.pk %} class="mine"{% endif %}><img src="{{ reaction.image_url }}" alt="{{ reaction.name }}" width="28" height="28"></button>
+        {% endfor %}
+      </div>
+    </details>
+  </form>
+  {% endif %}
+</div>

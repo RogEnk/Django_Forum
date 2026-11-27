@@ -52,6 +52,10 @@ CREATE TABLE ibf_core_emoticons (id INTEGER, typed TEXT, image TEXT, clickable I
 CREATE TABLE ibf_calendar_events (event_id INTEGER, event_member_id INTEGER, event_title TEXT,
     event_content TEXT, event_start_date TEXT, event_end_date TEXT, event_all_day INTEGER,
     event_recurring TEXT, event_approved INTEGER, event_saved INTEGER);
+CREATE TABLE ibf_core_reactions (reaction_id INTEGER, reaction_icon TEXT, reaction_enabled INTEGER,
+    reaction_position INTEGER);
+CREATE TABLE ibf_core_reputation_index (id INTEGER, member_id INTEGER, app TEXT, type TEXT,
+    type_id INTEGER, reaction INTEGER, rep_date INTEGER, rep_rating INTEGER);
 CREATE TABLE ibf_core_message_posts (msg_id INTEGER, msg_topic_id INTEGER, msg_author_id INTEGER,
     msg_post TEXT, msg_date INTEGER, msg_ip_address TEXT);
 """
@@ -191,5 +195,21 @@ def build(bcrypt_hash):
            emo_set="default", emo_position=2, emo_set_position=1)
     insert(db, "core_emoticons", id=3, typed=":)", image="emoticons/smile2.png", clickable=1,
            emo_set="other", emo_position=1, emo_set_position=2)
+    # Reactions: 1 is "Like", 2 is "Haha" (named only in the language table), 3 a custom one.
+    insert(db, "core_reactions", reaction_id=1, reaction_icon="reactions/react_like.png", reaction_enabled=1,
+           reaction_position=1)
+    insert(db, "core_reactions", reaction_id=2, reaction_icon="reactions/custom_2.png", reaction_enabled=1,
+           reaction_position=2)
+    insert(db, "core_reactions", reaction_id=3, reaction_icon="reactions/custom_3.png", reaction_enabled=0,
+           reaction_position=3)
+    insert(db, "core_sys_lang_words", lang_id=1, word_key="reaction_title_2", word_default="Haha", word_custom="")
+    insert(db, "core_sys_lang_words", lang_id=1, word_key="reaction_title_3", word_default="Salute", word_custom="")
+    # (member, post, reaction): 77 isn't a member, 999 isn't a post, and member 1's
+    # second reaction on 101 is a duplicate the forum keeps only once.
+    given = [(1, 101, 2), (3, 101, 2), (77, 101, 2), (1, 101, 1), (2, 100, 2), (3, 100, 1),
+             (1, 104, 2), (3, 104, 2), (1, 999, 2)]
+    for i, (member, pid, reaction) in enumerate(given, 1):
+        insert(db, "core_reputation_index", id=i, member_id=member, app="forums", type="pid", type_id=pid,
+               reaction=reaction, rep_date=T + i, rep_rating=1)
     db.commit()
     return Source(db, prefix="ibf_", placeholder="?")

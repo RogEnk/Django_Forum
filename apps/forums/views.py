@@ -13,11 +13,12 @@ from django.utils import timezone
 
 from apps.chat.models import Emoticon
 from apps.gallery.permissions import visible_images
-from apps.pages.models import SidebarBlock
+from apps.pages import motd
+from apps.pages.models import MotdQuote, SidebarBlock
 
-from . import permissions, services
+from . import permissions, reactions, services
 from .forms import PostForm, TopicForm
-from .models import Attachment, Forum, Post, Topic
+from .models import Attachment, Forum, Post, Reaction, Topic
 
 TOPICS_PER_PAGE = 30
 POSTS_PER_PAGE = 20
@@ -40,7 +41,11 @@ def sidebar_blocks(user):
             block.days = [(today.replace(day=d), members) for d, members in sorted(by_day.items()) if d >= today.day]
         elif block.kind == SidebarBlock.UPCOMING_EVENTS:
             block.events = calendar_data.upcoming_events()
-    return blocks
+        elif block.kind == SidebarBlock.MOTD:
+            block.quote = motd.quote_for(user, today)
+            block.can_refresh = block.quote is not None and motd.can_refresh(user)
+    # A message of the day with nothing this visitor may read is left out.
+    return [b for b in blocks if b.kind != SidebarBlock.MOTD or b.quote]
 
 
 def index(request):
@@ -116,6 +121,7 @@ def topic_detail(request, pk, slug=None, page_number=None):
         Topic.objects.filter(pk=topic.pk).update(view_count=F("view_count") + 1)
     for post in page:
         post.can_edit = services.can_edit(request.user, post)
+    reactions.annotate(page, request.user)
     return render(
         request,
         "forums/topic.html",
@@ -129,6 +135,24 @@ def topic_detail(request, pk, slug=None, page_number=None):
             if is_mod else [],
         },
     )
+
+
+@login_required
+def react(request, pk):
+    """Give, change or take back a reaction. Fetch requests get the updated reaction bar."""
+    if request.method != "POST":
+        raise PermissionDenied
+    post = get_object_or_404(Post.objects.select_related("topic__forum"), pk=pk)
+    if not permissions.can(request.user, "read", post.topic.forum) or post.topic.is_hidden:
+        raise Http404
+    if not reactions.can_react(request.user, post):
+        raise PermissionDenied
+    reaction = get_object_or_404(Reaction, pk=request.POST.get("reaction") or 0, is_active=True)
+    reactions.toggle(post, request.user, reaction)
+    if request.headers.get("X-Requested-With") == "fetch":
+        reactions.annotate([post], request.user)
+        return render(request, "forums/_reactions.html", {"post": post})
+    return redirect(post.get_absolute_url())
 
 
 def can_reply(user, topic):
@@ -242,6 +266,19 @@ def moderate_post(request, pk):
         messages.error(request, str(exc))
     else:
         messages.success(request, f"Post {action_label(action)}.")
+    return redirect(post.topic)
+
+
+@moderator_required
+def add_to_motd(request, pk):
+    """Save a post as a message-of-the-day quote, then open it in the admin to trim."""
+    post = get_object_or_404(Post.objects.select_related("topic"), pk=pk)
+    quote, created = MotdQuote.objects.get_or_create(
+        post=post, defaults={"text": motd.excerpt(post.content), "author_name": post.author_name},
+    )
+    if request.user.is_staff:
+        return redirect("admin:pages_motdquote_change", quote.pk)
+    messages.success(request, "Added to the messages of the day." if created else "Already a message of the day.")
     return redirect(post.topic)
 
 

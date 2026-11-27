@@ -7,7 +7,7 @@
 #   ./scripts/import.sh members events     # only these steps
 #
 # Steps: groups members forums topics posts attachments messages pages
-#        gallery emoticons events files recount
+#        gallery emoticons events reactions motd files recount
 # Checking every upload takes a while, so the "files" step only runs when you
 # name it, and then it reads /ipb-uploads.
 #
@@ -51,13 +51,20 @@ if [ "$#" -gt 0 ]; then
   args="$args --only $*"
   case " $* " in *" files "*) args="$args --uploads /ipb-uploads" ;; esac
 else
-  args="$args --only groups members forums topics posts attachments messages pages gallery emoticons events recount"
+  args="$args --only groups members forums topics posts attachments messages pages gallery emoticons events reactions motd recount"
 fi
 
 say "Importing"
 status=0
 # shellcheck disable=SC2086
 $COMPOSE exec -T web python manage.py import_ipb $args || status=$?
+
+# Once IPB's smileys have been swapped for Noto Emoji, re-importing would bring
+# the old pictures back, so swap them again.
+if [ "$status" -eq 0 ] && [ -d data/media/emoticons-replaced ]; then
+  say "Swapping emoticons for Noto Emoji again"
+  $COMPOSE exec -T web python manage.py swap_emoticons --apply || status=$?
+fi
 
 say "Stopping the IPB import database"
 $COMPOSE --profile import stop ipb-db

@@ -293,8 +293,74 @@ cd ~/public_html/forums/uploads/
 tar -czf ~/ipb-uploads-unused.tar.gz -T ~/ipb-unused.txt
 ```
 
-The new forum never reads IPB's folder after the import, so a copy of the
-whole folder is the simplest archive.
+### Swapping IPB's smileys for Noto Emoji
+
+IPB's stock emoticons are Invision's artwork, licensed only while the IPB
+licence runs. The forum includes Google's free Noto Emoji (Apache 2.0) to
+replace them. First see what would change:
+
+```sh
+podman compose -f compose.prod.yaml exec web python manage.py swap_emoticons
+```
+
+It lists the emoticons it will swap (by their code, such as `:)` or `:lol:`)
+and any it has no match for. Then make the change:
+
+```sh
+podman compose -f compose.prod.yaml exec web python manage.py swap_emoticons --apply
+```
+
+The chatbox picker and smileys inside old posts both show the new pictures.
+The old files are kept in `data/media/emoticons-replaced/`. For the ones with
+no match, open the admin under **Chat > Emoticons**: keep the ones your
+members made, and delete or upload a new picture for any that came with IPB.
+After a swap, `scripts/import.sh` swaps again whenever it re-imports.
+
+`--add-missing` also adds the standard set (`:)`, `:(`, `:D`, `;)` and so on)
+for codes the forum doesn't have, which gives a new forum a ready-made picker.
+
+## Reactions
+
+Members react to posts (Like, Haha, Thanks, Confused, Sad), one reaction per
+post, and click it again to take it back. Hovering a count shows who gave it.
+The kinds are set in the admin under **Forums > Reactions**: rename them,
+reorder them, switch them off, or pick another Noto Emoji picture by its code
+point (the files are in `apps/chat/emoticons/noto/`).
+
+The `reactions` import step brings over IPB's reactions on posts. Each IPB
+reaction kind joins the forum's kind of the same name, or gets a new one with
+the closest Noto Emoji (IPB's own pictures aren't copied). Old "+1" reputation
+from before IPB 4.2 becomes Like. Run it on its own with
+`./scripts/import.sh reactions`; re-running only adds what's new.
+
+## Message of the day
+
+A sidebar block that shows one funny quote from the forum each day: the same
+quote for everyone all day, a new one at midnight. Nothing needs scheduling.
+
+1. **Fill it.** The `motd` import step (part of `./scripts/import.sh`, or run
+   `./scripts/import.sh motd` on its own) picks the posts members laughed at
+   most, counting reactions marked *Is laugh* (see Reactions below). If there
+   are none, it counts replies such as "lol" or "haha" instead. Re-running
+   keeps your edits, only adds new quotes, and picks up new reactions too.
+2. **Review it** in the admin under **Site pages > Messages of the day**: trim
+   the text, untick *Is active* to skip one, or delete it. Moderators can also
+   use **Add to MOTD** on any post.
+3. **Show it:** add a sidebar block (**Site pages > Sidebar blocks**) of kind
+   *Message of the day*.
+
+Each visitor only gets quotes from posts they're allowed to read, and the
+block is hidden when there's none for them.
+
+To let a group show another quote with the block's ↻ button, tick *Can
+refresh MOTD* on the group (**Accounts > Member groups**). Admins always see it.
+
+## Changing the banner
+
+The picture across the top of every page is set in the admin under
+**Pages > Banners**. Add a banner, upload the image, and tick *Is active*.
+Only one banner shows at a time, so activating a new one switches the old one
+off. With no active banner, the header shows `SITE_LOGO` or the site name.
 
 ## Notes
 

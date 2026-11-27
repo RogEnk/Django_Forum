@@ -65,11 +65,13 @@ class SidebarBlock(models.Model):
     BIRTHDAYS_TODAY = "birthdays_today"
     BIRTHDAYS_MONTH = "birthdays_month"
     UPCOMING_EVENTS = "upcoming_events"
+    MOTD = "motd"
     KINDS = [
         (HTML, "Your own HTML"),
         (BIRTHDAYS_TODAY, "Birthdays today"),
         (BIRTHDAYS_MONTH, "Birthdays this month"),
         (UPCOMING_EVENTS, "Upcoming events"),
+        (MOTD, "Message of the day"),
     ]
 
     title = models.CharField(max_length=100)
@@ -115,3 +117,25 @@ class SidebarBlock(models.Model):
 
         if self.kind == self.HTML and not self.html.strip():
             raise ValidationError({"html": "Paste the HTML to show, or pick another kind of block."})
+
+
+class MotdQuote(models.Model):
+    """A funny line from the forum, shown as the message of the day."""
+
+    text = models.TextField(help_text="What's shown. Keep it short: a line or two reads best.")
+    author_name = models.CharField(max_length=255, blank=True, help_text="Shown under the quote.")
+    post = models.OneToOneField(
+        "forums.Post", null=True, blank=True, on_delete=models.SET_NULL, related_name="motd_quote",
+        help_text="The post it came from. The quote links to it, and only shows to people who can read it.",
+    )
+    laughs = models.PositiveIntegerField(default=0, help_text="Laugh reactions on the post in IPB.")
+    is_active = models.BooleanField(default=True, help_text="Include it in the daily rotation.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-laughs", "-created_at"]
+        verbose_name = "message of the day"
+        verbose_name_plural = "messages of the day"
+
+    def __str__(self):
+        return self.text[:60]

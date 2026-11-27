@@ -1,0 +1,7 @@
+<figure class="motd" data-motd="{{ quote.pk }}">
+  <blockquote>{{ quote.text|linebreaksbr }}</blockquote>
+  <figcaption>
+    <span>{% if quote.author_name %}— {{ quote.author_name }}{% endif %}{% if quote.post %} · <a href="{{ quote.post.get_absolute_url }}">in context</a>{% endif %}</span>
+    {% if can_refresh %}<button type="button" class="motd-refresh" data-url="{% url 'forums:motd_another' %}" title="Show another quote" aria-label="Show another quote">↻</button>{% endif %}
+  </figcaption>
+</figure>

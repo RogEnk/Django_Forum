@@ -55,6 +55,16 @@ class GalleryViewTests(TestCase):
         self.assertContains(page, "Red square")
         self.assertContains(page, "image-placeholder.svg")  # fallback wired up
 
+    def test_image_page_wires_up_full_screen_viewer(self):
+        self.upload(title="First")
+        self.upload(title="Second")
+        first, second = Image.objects.order_by("pk")
+        page = self.client.get(second.get_absolute_url()).content.decode()
+        self.assertIn("data-viewer", page)
+        self.assertIn(f'data-older="{first.get_absolute_url()}"', page)
+        self.assertNotIn("data-newer=", page)
+        self.assertIn("js/gallery.js", page)
+
     def test_rejects_non_images(self):
         self.client.force_login(self.alice)
         bad = SimpleUploadedFile("x.png", b"not an image", content_type="image/png")

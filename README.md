@@ -4,10 +4,29 @@ A self-hosted community forum built with Django. Use it for a new community,
 or move an existing Invision Power Board (IPB) 4 forum over with the
 included importer.
 
-Features: forums and topics with a rich-text editor, member groups with
-per-forum permissions, private messages, a realtime chatbox at the top of the
-front page, a gallery, a calendar with birthdays and events, admin-editable
-pages, banner and sidebar blocks, and member-selectable themes.
+Features: boards and topics, member groups with per-forum permissions,
+private messages, a realtime chatbox at the top of the front page, reactions
+on posts, a gallery, a calendar with birthdays and events, admin-editable
+pages, banner and sidebar blocks, a message of the day, and member-selectable
+themes.
+
+### Message of the day
+
+A sidebar block that shows one funny quote from the forum each day. It's the
+same quote for everyone all day, and a new one at midnight, with nothing to
+schedule.
+
+- **Where quotes come from:** the `motd` import step picks the posts with the
+  most laugh reactions (reactions marked *Is laugh*, such as Haha). Without
+  any, it counts replies like "lol" or "haha" towards the post they answer.
+  Moderators can also click **Add to MOTD** on any post.
+- **Reviewing them:** admin > *Site pages > Messages of the day*. Edit the
+  text, untick *Is active* to skip one, or delete it.
+- **Showing it:** add a sidebar block of kind *Message of the day*. Visitors
+  only get quotes from posts they're allowed to read.
+- **Refresh button:** members of a group with *Can refresh MOTD* ticked (admin
+  > *Accounts > Member groups*) see a ↻ button that shows another quote. Tick
+  it on the Guests group to offer it to visitors too. Admins always have it.
 
 ## Run it locally with podman
 

@@ -57,8 +57,14 @@
         <button class="link" name="action" value="delete" onclick="return confirm('Delete this post?')">Delete</button>
       </form>
       {% endif %}
+      {% if is_mod %}
+      <form method="post" action="{% url 'forums:add_to_motd' post.pk %}" class="inline">
+        {% csrf_token %} · <button class="link" title="Use this post as a message of the day">Add to MOTD</button>
+      </form>
+      {% endif %}
     </header>
     <div class="post-body">{{ post.content|clean_html }}</div>
+    {% include "forums/_reactions.html" %}
     {% if post.author.signature %}<div class="signature">{{ post.author.signature|clean_signature }}</div>{% endif %}
   </div>
 </article>

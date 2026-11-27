@@ -21,22 +21,24 @@ from django.db.models import Count, OuterRef, Subquery
 from apps.accounts.models import MemberGroup, User
 from apps.chat.models import Emoticon
 from apps.events.models import Event
-from apps.forums.models import Attachment, Forum, ForumPermission, Post, Topic
+from apps.forums.models import Attachment, Forum, ForumPermission, Post, PostReaction, Reaction, Topic
 from apps.messaging.models import Conversation, Message, Participant
 from apps.gallery.models import Album as GalleryAlbum
 from apps.gallery.models import Category as GalleryCategory
 from apps.gallery.models import CategoryPermission
 from apps.gallery.models import Comment as GalleryComment
 from apps.gallery.models import Image as GalleryImage
-from apps.pages.models import Page
+from apps.pages import motd
+from apps.pages.models import MotdQuote, Page
 
+from django.utils import timezone
 from django.utils.text import slugify
 
 from .content import CMS_TAG_RE, birthday_from, ipb_datetime, clean_ip, from_unix, id_list, media_prefix, password_for, rewrite_html
 
 STEPS = (
     "groups", "members", "forums", "topics", "posts", "attachments", "messages", "pages",
-    "gallery", "emoticons", "events", "files", "recount",
+    "gallery", "emoticons", "events", "reactions", "motd", "files", "recount",
 )
 
 # IPB permission columns in core_permission_index, mapped to ForumPermission.
@@ -685,6 +687,158 @@ class Importer:
             ))
         self.upsert(Emoticon, objs, ["ipb_id"], ["code", "image", "position", "in_picker"])
         self.done("emoticons", len(objs))
+
+    REACTION_EMOJI = (  # IPB reaction name or icon -> Noto Emoji code point
+        (r"laugh|haha|funny|lol|rofl|joy", "1f602"), (r"thank", "1f64f"), (r"confus|huh", "1f615"),
+        (r"sad|cry", "1f622"), (r"love|heart", "2764-fe0f"), (r"wow|surpris|shock|omg", "1f62e"),
+        (r"angry|mad|rage", "1f620"), (r"salute", "1fae1"), (r"like|thumb|up", "1f44d"),
+    )
+
+    def import_reactions(self):
+        """Reaction kinds, and members' reactions on posts.
+
+        IPB's own reaction pictures aren't copied: each kind gets the Noto Emoji
+        closest to its name, which can be changed in the admin.
+        """
+        kinds = self.import_reaction_kinds()
+        if not self.src.has_table("core_reputation_index"):
+            self.log("  no core_reputation_index table, skipping")
+            return
+        users = self.user_map()
+        post_ids = set(Post.objects.values_list("pk", flat=True))
+        like = Reaction.objects.filter(name__iexact="like").first() or Reaction.objects.first()
+        added = 0
+        where = "app = 'forums' AND type = 'pid'"
+        for rows in self.src.batches("core_reputation_index", "id", where=where, batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                user_id, post_id = users.get(row.get("member_id")), row.get("type_id")
+                if not user_id or post_id not in post_ids:
+                    continue
+                if row.get("reaction") is not None:
+                    reaction = kinds.get(row["reaction"])
+                elif (row.get("rep_rating") or 0) > 0:
+                    reaction = like  # IPB before 4.2: plain +1 reputation
+                else:
+                    reaction = None
+                if reaction is None:
+                    continue
+                objs.append(PostReaction(
+                    post_id=post_id, user_id=user_id, reaction=reaction,
+                    created_at=from_unix(row.get("rep_date")) or timezone.now(),
+                ))
+            before = PostReaction.objects.count()
+            PostReaction.objects.bulk_create(objs, ignore_conflicts=True, batch_size=self.batch_size)
+            added += PostReaction.objects.count() - before
+        self.done("reactions on posts", added)
+
+    def import_reaction_kinds(self):
+        """{IPB reaction id: Reaction}."""
+        if not self.src.has_table("core_reactions"):
+            return {}
+        names = {}
+        if self.src.has_table("core_sys_lang_words"):
+            rows = self.src.query(
+                "SELECT word_key, word_default, word_custom FROM {t:core_sys_lang_words} "
+                "WHERE word_key LIKE 'reaction_title_%'"
+            )
+            for r in rows:
+                names.setdefault(r["word_key"], r["word_custom"] or r["word_default"] or "")
+        kinds = {}
+        for row in self.src.query("SELECT * FROM {t:core_reactions}"):
+            ipb_id = int(row["reaction_id"])
+            icon = row.get("reaction_icon") or ""
+            name = (names.get(f"reaction_title_{ipb_id}") or "").strip()
+            if not name and re.search(r"like", icon, re.I):
+                name = "Like"
+            name = (name or f"Reaction {ipb_id}")[:50]
+            label = f"{name} {icon}"
+            emoji = next((e for pattern, e in self.REACTION_EMOJI if re.search(pattern, label, re.I)), "1f44d")
+            reaction = (
+                Reaction.objects.filter(ipb_id=ipb_id).first()
+                or Reaction.objects.filter(ipb_id__isnull=True, name__iexact=name).first()
+            )
+            if reaction is None:
+                if Reaction.objects.filter(name__iexact=name).exists():
+                    name = f"{name} ({ipb_id})"[:50]
+                reaction = Reaction(name=name, emoji=emoji, is_laugh=bool(motd.LAUGH_REACTION_RE.search(label)))
+            reaction.ipb_id = ipb_id
+            reaction.position = row.get("reaction_position") or ipb_id
+            reaction.is_active = bool(row.get("reaction_enabled", 1))
+            reaction.save()
+            kinds[ipb_id] = reaction
+        self.done("reaction kinds", len(kinds))
+        return kinds
+
+    MOTD_LIMIT = 200      # most quotes the motd step adds
+    MOTD_MIN_LAUGHS = 2   # laughs a post needs to qualify
+
+    def import_motd(self):
+        """Message-of-the-day quotes from the posts members laughed at most.
+
+        Uses laugh reactions (see the reactions step). Without any, it
+        counts replies such as "lol" or "haha" towards the post they quote, or
+        else the post just before them. Quotes already made are kept as edited;
+        only their laugh count is updated.
+        """
+        laughs = self.motd_laughs_from_reactions()
+        if not laughs:
+            self.log("  no laugh reactions; counting replies like \"lol\" instead")
+            laughs = self.motd_laughs_from_replies()
+        existing = {q.post_id: q for q in MotdQuote.objects.filter(post_id__in=list(laughs))}
+        posts = Post.objects.filter(pk__in=list(laughs), is_hidden=False, topic__is_hidden=False)
+        posts = {p.pk: p for p in posts.only("pk", "content", "author_name")}
+        added = updated = 0
+        ranked = sorted(laughs.items(), key=lambda item: (-item[1], item[0]))
+        for post_id, n in ranked:
+            if n < self.MOTD_MIN_LAUGHS:
+                break
+            if post_id in existing:
+                quote = existing[post_id]
+                if quote.laughs != n:
+                    quote.laughs = n
+                    quote.save(update_fields=["laughs"])
+                    updated += 1
+                continue
+            post = posts.get(post_id)
+            if post is None or added >= self.MOTD_LIMIT:
+                continue
+            text = motd.excerpt(post.content, limit=None)
+            if not 3 <= len(text) <= motd.MAX_LENGTH:
+                continue  # empty (only images or quotes) or too long to read at a glance
+            MotdQuote.objects.create(post=post, text=text, author_name=post.author_name, laughs=n)
+            added += 1
+        self.done("motd quotes added", added)
+        if updated:
+            self.done("motd quotes updated", updated)
+
+    def motd_laughs_from_reactions(self):
+        """{post id: laugh reactions} from reactions on the forum (imported or new)."""
+        rows = (
+            PostReaction.objects.filter(reaction__is_laugh=True)
+            .values("post_id").annotate(n=Count("pk")).values_list("post_id", "n")
+        )
+        return dict(rows)
+
+    def motd_laughs_from_replies(self):
+        """{post id: replies laughing at it}, from short replies like "lol" or "haha"."""
+        quote_re = re.compile(r'data-ipsquote-contentcommentid="(\d+)"')
+        laughs = {}
+        for reply in Post.objects.filter(is_first_post=False).only("pk", "topic_id", "created_at", "content").iterator():
+            own_words = motd.excerpt(reply.content, limit=None)
+            if len(own_words) > 120 or not motd.LAUGH_REPLY_RE.search(own_words):
+                continue
+            quoted = quote_re.search(reply.content)
+            if quoted:
+                target = int(quoted.group(1))
+            else:
+                target = (
+                    Post.objects.filter(topic_id=reply.topic_id, created_at__lte=reply.created_at)
+                    .exclude(pk=reply.pk).order_by("-created_at", "-pk").values_list("pk", flat=True).first()
+                )
+            if target:
+                laughs[target] = laughs.get(target, 0) + 1
+        return laughs
 
     def import_events(self):
         """Calendar events. Yearly repeats are kept; other repeats keep their first date only."""

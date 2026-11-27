@@ -29,6 +29,10 @@ class MemberGroup(models.Model):
     can_post_events = models.BooleanField(
         default=False, help_text="May add events to the calendar. Moderators and admins always can."
     )
+    can_refresh_motd = models.BooleanField(
+        "can refresh MOTD", default=False,
+        help_text="Sees a button on the message of the day to show another quote. Admins always can.",
+    )
     sort_order = models.PositiveIntegerField(default=0)
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 

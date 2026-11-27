@@ -3,7 +3,7 @@ from django.contrib import admin
 
 from apps.forums.templatetags.forum_tags import sanitize
 
-from .models import Banner, Page, SidebarBlock
+from .models import Banner, MotdQuote, Page, SidebarBlock
 
 
 class PageForm(forms.ModelForm):
@@ -33,6 +33,16 @@ class PageAdmin(admin.ModelAdmin):
 class BannerAdmin(admin.ModelAdmin):
     list_display = ("__str__", "is_active", "updated_at")
     list_editable = ("is_active",)
+
+
+@admin.register(MotdQuote)
+class MotdQuoteAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "author_name", "laughs", "is_active", "created_at")
+    list_editable = ("is_active",)
+    list_filter = ("is_active",)
+    search_fields = ("text", "author_name")
+    raw_id_fields = ("post",)
+    readonly_fields = ("laughs", "created_at")
 
 
 @admin.register(SidebarBlock)

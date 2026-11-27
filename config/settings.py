@@ -139,7 +139,8 @@ URL_PREFIX = f"{URL_PREFIX}/" if URL_PREFIX else ""
 
 STATIC_URL = f"/{URL_PREFIX}static/"
 STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
-STATICFILES_DIRS = [BASE_DIR / "static"]
+# Noto Emoji pictures (emoticons and post reactions) are served as /static/noto/.
+STATICFILES_DIRS = [BASE_DIR / "static", ("noto", BASE_DIR / "apps" / "chat" / "emoticons" / "noto")]
 # WhiteNoise serves static files from Django itself, so the web server only
 # needs to proxy requests.
 STORAGES = {

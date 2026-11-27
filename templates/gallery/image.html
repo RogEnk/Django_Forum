@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% load forum_tags media_tags %}
+{% load static forum_tags media_tags %}
 {% block title %}{{ image.title }} · Gallery{% endblock %}
 {% block content %}
 <p class="crumbs"><a href="{% url 'gallery:index' %}">Gallery</a> › <a href="{{ image.category.get_absolute_url }}">{{ image.category.name }}</a>{% if image.album %} › <a href="{{ image.album.get_absolute_url }}">{{ image.album.name }}</a>{% endif %}</p>
 <h1>{{ image.title }}{% if image.is_hidden %} <span class="badge muted">Hidden</span>{% endif %}</h1>
 <figure class="gallery-full">
-  <a href="{{ image.file.url }}">{% gallery_img image "full" "gallery-large" %}</a>
+  <a href="{{ image.file.url }}" data-viewer data-title="{{ image.title }}"{% if newer %} data-newer="{{ newer.get_absolute_url }}"{% endif %}{% if older %} data-older="{{ older.get_absolute_url }}"{% endif %} title="View full screen">{% gallery_img image "full" "gallery-large" %}</a>
 </figure>
+<script src="{% static 'js/gallery.js' %}" defer></script>
 <nav class="pagination">
   {% if newer %}<a href="{{ newer.get_absolute_url }}">‹ Newer</a>{% endif %}
   {% if older %}<a href="{{ older.get_absolute_url }}">Older ›</a>{% endif %}

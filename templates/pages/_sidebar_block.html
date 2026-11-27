@@ -19,4 +19,6 @@
   {% endfor %}</ul>
   {% else %}<p class="muted">No upcoming events.</p>{% endif %}
   <p class="side-more"><a href="{% url 'events:index' %}">Calendar</a></p>
+{% elif block.kind == "motd" %}
+  {% if block.quote %}{% include "pages/_motd.html" with quote=block.quote can_refresh=block.can_refresh %}{% endif %}
 {% endif %}

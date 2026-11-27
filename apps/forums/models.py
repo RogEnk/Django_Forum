@@ -151,3 +151,43 @@ class Attachment(models.Model):
 
     def __str__(self):
         return self.original_name
+
+
+class Reaction(models.Model):
+    """A kind of reaction members can give a post, such as Like or Haha."""
+
+    name = models.CharField(max_length=50, unique=True)
+    emoji = models.CharField(
+        max_length=40,
+        help_text="Noto Emoji picture by Unicode code point, e.g. 1f44d for 👍 or 1f602 for 😂. "
+                  "The pictures are in apps/chat/emoticons/noto/.",
+    )
+    position = models.PositiveIntegerField(default=0, help_text="Order in the picker.")
+    is_active = models.BooleanField(default=True, help_text="Offer it in the picker. Past reactions still show.")
+    is_laugh = models.BooleanField(default=False, help_text="Counts towards the message of the day.")
+    ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def image_url(self):
+        from django.templatetags.static import static
+
+        return static(f"noto/{self.emoji}.png")
+
+
+class PostReaction(models.Model):
+    """One member's reaction to one post. A member gives each post at most one."""
+
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_reactions")
+    reaction = models.ForeignKey(Reaction, on_delete=models.CASCADE, related_name="given")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["post", "user"], name="one_reaction_per_post")]
+        indexes = [models.Index(fields=["post", "reaction"])]

@@ -4,10 +4,11 @@ from django.test import TestCase, override_settings
 
 from apps.accounts.models import MemberGroup, User
 from apps.forums import permissions
-from apps.forums.models import Attachment, Forum, Post, Topic
+from apps.forums.models import Attachment, Forum, Post, PostReaction, Reaction, Topic
 from apps.importer.content import rewrite_html
 from apps.importer.importer import Importer
 from apps.messaging.models import Conversation, Message
+from apps.pages.models import MotdQuote
 
 from . import ipb_fixture
 
@@ -22,6 +23,33 @@ class ImporterTests(TestCase):
             self.source, log=lambda *_: None, batch_size=2, old_urls=["https://old.example.com"]
         )
         self.importer.run()
+
+    def test_reactions(self):
+        kinds = {r.ipb_id: r for r in Reaction.objects.filter(ipb_id__isnull=False)}
+        # IPB's Like and Haha join the forum's own defaults instead of duplicating them.
+        self.assertEqual(Reaction.objects.filter(name__in=["Like", "Haha"]).count(), 2)
+        self.assertEqual(kinds[2].name, "Haha")
+        self.assertTrue(kinds[2].is_laugh)
+        self.assertEqual((kinds[3].name, kinds[3].is_active), ("Salute", False))
+        given = sorted(PostReaction.objects.values_list("post_id", "user__ipb_id", "reaction__name"))
+        self.assertEqual(given, [
+            (100, 2, "Haha"), (100, 3, "Like"), (101, 1, "Haha"), (101, 3, "Haha"), (104, 1, "Haha"), (104, 3, "Haha"),
+        ])
+        self.importer.run(["reactions"])
+        self.assertEqual(PostReaction.objects.count(), 6)
+
+    def test_motd_quotes_from_laugh_reactions(self):
+        quotes = {q.post_id: q for q in MotdQuote.objects.all()}
+        # 101 and 104 have two "Haha" each; 100 has only one.
+        self.assertEqual(sorted(quotes), [101, 104])
+        self.assertEqual(quotes[101].laughs, 2)
+        self.assertEqual(quotes[101].author_name, "Alice")
+        self.assertTrue(quotes[101].text.startswith("file.zip and"))
+        # Re-running keeps edits and doesn't duplicate.
+        MotdQuote.objects.filter(post_id=101).update(text="Trimmed")
+        self.importer.run(["motd"])
+        self.assertEqual(MotdQuote.objects.count(), 2)
+        self.assertEqual(MotdQuote.objects.get(post_id=101).text, "Trimmed")
 
     def test_groups(self):
         self.assertEqual(MemberGroup.objects.count(), 5)
