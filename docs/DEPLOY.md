@@ -610,14 +610,14 @@ refresh MOTD* on the group (**Accounts > Member groups**). Admins always see it.
 ## Changing the banner
 
 The picture across the top of every page is set in the admin under
-**Pages > Banners**. Add a banner, upload the image, and tick *Is active*.
+**Site pages > Banners**. Add a banner, upload the image, and tick *Is active*.
 Only one banner shows at a time, so activating a new one switches the old one
 off. With no active banner, the header shows `SITE_LOGO` or the site name.
 
 ## Changing the favicon
 
 The favicon is the small icon in browser tabs and bookmarks. In the admin, go
-to **Pages > Favicons**, add one, upload a `.ico`, `.png` or `.svg` file and
+to **Site pages > Favicons**, add one, upload a `.ico`, `.png` or `.svg` file and
 tick *Is active*. Only one is used at a time. With none active, pages use a
 plain built-in icon. Browsers cache favicons hard, so a change can take a
 reload or two to show.

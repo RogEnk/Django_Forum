@@ -1,8 +1,16 @@
-# Forums
+# Djangora
 
 A self-hosted community forum built with Django. Use it for a new community,
 or move an existing Invision Power Board (IPB) 4 forum over with the
 included importer.
+
+![Djangora's front page with sample data](docs/images/forum-index.png)
+
+**Documentation:** [feature tour with screenshots](docs/features.md),
+[getting started](docs/getting-started.md),
+[installing on a server](docs/DEPLOY.md),
+[importing from IPB](docs/importing-from-ipb.md) and the
+[admin guide](docs/admin-guide.md). Start at [docs/](docs/README.md).
 
 Features: boards and topics, member groups with per-forum permissions,
 private messages, a realtime chatbox at the top of the front page, reactions
@@ -51,6 +59,10 @@ schedule.
    ```
 
 4. Open http://localhost:8000. The admin is at http://localhost:8000/admin/.
+
+   To look around with sample content instead of an empty forum, run
+   `podman compose exec web python manage.py demo_data` and sign in as
+   Kestrel, Nightjar or Bluebird with the password `demo`.
 
 On Windows, run the commands from PowerShell inside the repo folder with
 Podman Desktop running. If `podman compose` isn't available, install

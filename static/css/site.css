@@ -303,7 +303,7 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 
 /* Narrow screens */
 @media (max-width: 980px) {
-  .with-sidebar { grid-template-columns: 1fr; }
+  .with-sidebar { grid-template-columns: minmax(0, 1fr); }
   .row-last { display: none; }
 }
 @media (max-width: 640px) {
