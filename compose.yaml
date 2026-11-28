@@ -11,6 +11,8 @@ services:
       DATABASE_URL: postgres://forums:forums@db:5432/forums
       REDIS_URL: redis://redis:6379/0
       IPB_DATABASE_URL: mysql://ipb:ipb@ipb-db:3306/ipb
+      IPB_UPLOADS_DIR: /ipb-uploads
+      IPB_DOWNLOADS_DIR: /ipb-downloads
       MEDIA_ROOT: /app/media
     ports:
       - "8000:8000"
@@ -18,6 +20,7 @@ services:
       - media:/app/media
       # Copy IPB's uploads folder here for the importer (git-ignored).
       - ./ipb-uploads:/ipb-uploads:ro,Z
+      - ./ipb-downloads:/ipb-downloads:ro,Z
     depends_on:
       - db
       - redis

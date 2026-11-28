@@ -1,8 +1,10 @@
 import bcrypt
 from django.core import mail
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.accounts.models import MemberGroup, User
+
+from .test_signup_spam import signup_data
 
 
 class AccountViewTests(TestCase):
@@ -10,11 +12,9 @@ class AccountViewTests(TestCase):
     def setUpTestData(cls):
         cls.members = MemberGroup.objects.create(name="Members", is_default=True)
 
+    @override_settings(REGISTRATION_EMAIL_CONFIRM=False, STOPFORUMSPAM=False)
     def test_register_joins_default_group_and_signs_in(self):
-        response = self.client.post("/register/", {
-            "username": "newbie", "email": "n@example.com",
-            "password1": "a-long-pass-123", "password2": "a-long-pass-123",
-        })
+        response = self.client.post("/register/", signup_data(username="newbie", email="n@example.com"))
         self.assertRedirects(response, "/")
         user = User.objects.get(username="newbie")
         self.assertEqual(user.primary_group, self.members)
@@ -22,10 +22,7 @@ class AccountViewTests(TestCase):
 
     def test_register_rejects_name_differing_only_in_case(self):
         User.objects.create_user("Alice", "a@example.com", "x")
-        response = self.client.post("/register/", {
-            "username": "alice", "email": "b@example.com",
-            "password1": "a-long-pass-123", "password2": "a-long-pass-123",
-        })
+        response = self.client.post("/register/", signup_data(username="alice", email="b@example.com"))
         self.assertContains(response, "already taken")
 
     def test_imported_member_signs_in_by_name_any_case_or_email(self):

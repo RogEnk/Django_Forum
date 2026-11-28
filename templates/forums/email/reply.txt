@@ -1,0 +1,14 @@
+{% autoescape off %}Hi {{ user.username }},
+
+{{ post.author_name|default:"Someone" }} replied to "{{ topic.title }}" in {{ topic.forum.name }}:
+
+{{ excerpt }}
+
+Read the reply:
+{{ post_url }}
+
+You won't get more emails about this topic until you've visited it again.
+
+Stop following this topic: {{ unsubscribe_url }}
+Topics you follow: {{ manage_url }}
+{% endautoescape %}

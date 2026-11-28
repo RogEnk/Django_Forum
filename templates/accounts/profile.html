@@ -13,7 +13,7 @@
       {% if member.last_activity %} · Last seen {{ member.last_activity|timesince }} ago{% endif %}
     </p>
     {% if user.is_authenticated and user != member and user.can_use_messages and member.can_use_messages %}<p><a class="button" href="{% url 'messaging:new' %}?to={{ member.pk }}">Send a message</a></p>{% endif %}
-    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a></p>{% endif %}
+    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a> · <a href="{% url 'forums:followed' %}">Followed topics</a></p>{% endif %}
   </div>
 </section>
 {% if member.signature %}<div class="signature">{{ member.signature|clean_signature }}</div>{% endif %}

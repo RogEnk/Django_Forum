@@ -27,6 +27,9 @@ urlpatterns = [
     path("post/<int:pk>/moderate/", views.moderate_post, name="moderate_post"),
     path("post/<int:pk>/motd/", views.add_to_motd, name="add_to_motd"),
     path("post/<int:pk>/react/", views.react, name="react"),
+    path("topic/<int:pk>/follow/", views.follow_topic, name="follow_topic"),
+    path("followed/", views.followed_topics, name="followed"),
+    path("unsubscribe/<str:token>/", views.unsubscribe, name="unsubscribe"),
     # Under the forum's address (not the site root) so the web server proxies it.
     path("motd/another/", pages_views.motd_another, name="motd_another"),
     path("search/", views.search, name="search"),

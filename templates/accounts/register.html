@@ -5,9 +5,15 @@
   <h1>Create an account</h1>
   <form method="post" class="stacked">
     {% csrf_token %}
-    {{ form.as_div }}
+    {{ form.non_field_errors }}
+    {% for field in form.visible_fields %}
+    {% if field.name == "website" %}<div class="hp" aria-hidden="true">{{ field.label_tag }}{{ field }}</div>
+    {% else %}<div>{{ field.label_tag }}{% if field.help_text %}<div class="helptext">{{ field.help_text|safe }}</div>{% endif %}{{ field.errors }}{{ field }}</div>{% endif %}
+    {% endfor %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
     <button type="submit" class="button primary">Create account</button>
   </form>
+  {% if confirm_email %}<p class="muted">We'll email you a link to confirm your address before you can sign in.</p>{% endif %}
   <p>Already a member? <a href="{% url 'accounts:login' %}">Sign in</a>.</p>
 </div>
 {% endblock %}

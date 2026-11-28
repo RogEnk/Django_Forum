@@ -5,6 +5,8 @@ from django.db import connection
 from django.http import HttpResponse
 from django.urls import include, path
 
+from apps.pages.views import favicon
+
 
 def healthz(request):
     """Used by the container health check: is Django up and the database reachable?"""
@@ -18,6 +20,7 @@ def build_urlpatterns(prefix):
         path("admin/", admin.site.urls),
         path("messages/", include("apps.messaging.urls")),
         path("gallery/", include("apps.gallery.urls")),
+        path("files/", include("apps.downloads.urls")),
         path("calendar/", include("apps.events.urls")),
         path("", include("apps.accounts.urls")),
         path("", include("apps.forums.urls")),
@@ -26,12 +29,14 @@ def build_urlpatterns(prefix):
         # Production layout: welcome page at the site root, forum under /forums/.
         return [
             path("healthz", healthz),
+            path("favicon.ico", favicon),
             path(prefix, include(site_urls)),
             path("", include("apps.pages.urls")),
         ]
     # Forum at the root (local development and tests); pages under /pages/.
     return [
         path("healthz", healthz),
+        path("favicon.ico", favicon),
         path("pages/", include("apps.pages.urls")),
         *site_urls,
     ]

@@ -1,14 +1,30 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
+from django.views.generic import TemplateView
 
 from . import views
+from .forms import LoginForm
 
 app_name = "accounts"
 
 urlpatterns = [
-    path("login/", auth_views.LoginView.as_view(template_name="accounts/login.html"), name="login"),
+    path("login/", auth_views.LoginView.as_view(template_name="accounts/login.html", authentication_form=LoginForm), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("register/", views.register, name="register"),
+    path("register/confirm/<uidb64>/<token>/", views.confirm_email, name="confirm_email"),
+    path("register/resend/", views.resend_confirmation, name="resend_confirmation"),
+    path(
+        "register/check-email/",
+        TemplateView.as_view(
+            template_name="accounts/message.html",
+            extra_context={
+                "title": "Check your email",
+                "message": "We've sent you a link to confirm your email address. Click it to finish "
+                           "creating your account. It can take a few minutes, and may land in spam.",
+            },
+        ),
+        name="confirm_sent",
+    ),
     path("settings/profile/", views.edit_profile, name="edit_profile"),
     path("settings/theme/", views.set_theme, name="set_theme"),
     path(

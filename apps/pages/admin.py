@@ -1,9 +1,10 @@
 from django import forms
 from django.contrib import admin
+from django.utils.html import format_html
 
 from apps.forums.templatetags.forum_tags import sanitize
 
-from .models import Banner, MotdQuote, Page, SidebarBlock
+from .models import Banner, Favicon, MotdQuote, Page, SidebarBlock
 
 
 class PageForm(forms.ModelForm):
@@ -33,6 +34,19 @@ class PageAdmin(admin.ModelAdmin):
 class BannerAdmin(admin.ModelAdmin):
     list_display = ("__str__", "is_active", "updated_at")
     list_editable = ("is_active",)
+
+
+@admin.register(Favicon)
+class FaviconAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "preview", "is_active", "updated_at")
+    list_editable = ("is_active",)
+    readonly_fields = ("preview",)
+
+    @admin.display(description="Icon")
+    def preview(self, obj):
+        if not obj.pk or not obj.icon:
+            return "-"
+        return format_html('<img src="{}" alt="" width="32" height="32">', obj.url)
 
 
 @admin.register(MotdQuote)

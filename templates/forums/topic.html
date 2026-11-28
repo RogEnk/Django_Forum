@@ -10,7 +10,10 @@
     <h1>{{ topic.title }}{% if topic.is_locked %} <span class="badge lock">Locked</span>{% endif %}{% if topic.is_hidden %} <span class="badge">Hidden</span>{% endif %}</h1>
     <p class="muted">By {% if topic.author %}<a href="{{ topic.author.get_absolute_url }}">{{ topic.author.username }}</a>{% else %}{{ topic.author_name|default:"Guest" }}{% endif %}, {{ topic.created_at|date:"M j, Y" }} in <a href="{{ topic.forum.get_absolute_url }}">{{ topic.forum.name }}</a></p>
   </div>
-  {% if can_reply %}<a class="button primary" href="#reply">Reply to this topic</a>{% endif %}
+  <div class="topic-actions">
+    {% if user.is_authenticated and not topic.is_hidden %}{% include "forums/_follow.html" %}{% endif %}
+    {% if can_reply %}<a class="button primary" href="#reply">Reply to this topic</a>{% endif %}
+  </div>
 </div>
 {% if is_mod %}
 <details class="mod-tools">

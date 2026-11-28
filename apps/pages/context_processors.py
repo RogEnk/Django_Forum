@@ -1,6 +1,7 @@
 from django.conf import settings
+from django.utils.functional import cached_property
 
-from .models import Banner, Page
+from .models import Banner, Favicon, Page
 
 
 def nav_pages(request):
@@ -15,7 +16,30 @@ def nav_pages(request):
         "SITE_NAME": settings.SITE_NAME,
         "SITE_LOGO": _logo_url(settings.SITE_LOGO),
         "site_banner": lambda: Banner.objects.filter(is_active=True).first(),
+        "site_favicon": lambda: Favicon.objects.filter(is_active=True).first(),
+        "addons": Addons(),
     }
+
+
+class Addons:
+    """Which optional sections are installed and have anything in them, for the menus.
+
+    Checked on first use.
+    """
+
+    @cached_property
+    def gallery(self):
+        from apps.addons.models import Addon
+        from apps.gallery.models import Category
+
+        return Addon.enabled(Addon.GALLERY) and Category.objects.exists()
+
+    @cached_property
+    def downloads(self):
+        from apps.addons.models import Addon
+        from apps.downloads.models import Category
+
+        return Addon.enabled(Addon.DOWNLOADS) and Category.objects.exists()
 
 
 def _logo_url(value):

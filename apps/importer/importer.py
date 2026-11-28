@@ -19,10 +19,18 @@ from django.db import connection, transaction
 from django.db.models import Count, OuterRef, Subquery
 
 from apps.accounts.models import MemberGroup, User
+from apps.addons.models import Addon
 from apps.chat.models import Emoticon
 from apps.events.models import Event
-from apps.forums.models import Attachment, Forum, ForumPermission, Post, PostReaction, Reaction, Topic
+from apps.forums.models import (
+    Attachment, Forum, ForumPermission, Post, PostReaction, Reaction, Topic, TopicSubscription,
+)
 from apps.messaging.models import Conversation, Message, Participant
+from apps.downloads.models import Category as DownloadCategory
+from apps.downloads.models import CategoryPermission as DownloadPermission
+from apps.downloads.models import Comment as DownloadComment
+from apps.downloads.models import File as DownloadFile
+from apps.downloads.models import Item as DownloadItem
 from apps.gallery.models import Album as GalleryAlbum
 from apps.gallery.models import Category as GalleryCategory
 from apps.gallery.models import CategoryPermission
@@ -38,8 +46,13 @@ from .content import CMS_TAG_RE, birthday_from, ipb_datetime, clean_ip, from_uni
 
 STEPS = (
     "groups", "members", "forums", "topics", "posts", "attachments", "messages", "pages",
-    "gallery", "emoticons", "events", "reactions", "motd", "files", "recount",
+    "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "files", "recount",
 )
+
+# IPB add-on apps. Each is optional: it is skipped when left out of --addons
+# or when its tables aren't in the dump, and its files are copied only when
+# it is in --addon-files.
+ADDONS = ("gallery", "pages", "downloads")
 
 # IPB permission columns in core_permission_index, mapped to ForumPermission.
 PERMISSION_COLUMNS = {
@@ -53,12 +66,17 @@ PERMISSION_COLUMNS = {
 
 
 class Importer:
-    def __init__(self, source, log=print, batch_size=2000, old_urls=(), uploads_dir=None):
+    def __init__(self, source, log=print, batch_size=2000, old_urls=(), uploads_dir=None,
+                 addons=None, addon_files=None, downloads_dir=None, forum_files=True):
         self.src = source
         self.log = log
         self.batch_size = batch_size
         self.old_urls = tuple(u for u in old_urls if u)
         self.uploads_dir = Path(uploads_dir) if uploads_dir else None
+        self.downloads_dir = Path(downloads_dir) if downloads_dir else None
+        self.addons = set(ADDONS if addons is None else addons)
+        self.addon_files = self.addons if addon_files is None else set(addon_files) & self.addons
+        self.forum_files = forum_files
         self.counts = {}
         self._words = None
 
@@ -69,7 +87,7 @@ class Importer:
         if self._words is None:
             where = (
                 "word_key LIKE 'core_group_%' OR word_key LIKE 'forums_forum_%' "
-                "OR word_key LIKE 'gallery_category_%'"
+                "OR word_key LIKE 'gallery_category_%' OR word_key LIKE 'downloads_category_%'"
             )
             lang_id = None
             if self.src.has_table("core_sys_lang"):
@@ -115,6 +133,9 @@ class Importer:
     def run(self, steps=STEPS):
         for step in STEPS:
             if step in steps:
+                if step in ADDONS and step not in self.addons:
+                    self.log(f"Skipping {step} (add-on not selected)")
+                    continue
                 self.log(f"Importing {step}...")
                 with transaction.atomic():
                     getattr(self, f"import_{step}")()
@@ -387,6 +408,13 @@ class Importer:
 
     def referenced_files(self):
         """Paths (relative to IPB's uploads folder) that the imported data uses."""
+        paths = self.forum_files_used()
+        if "gallery" in self.addon_files:
+            paths |= self.gallery_files()
+        return paths
+
+    def forum_files_used(self):
+        """Paths in IPB's uploads folder used by the forum itself (and Pages), copied to media/ipb/."""
         paths = set()
         for name in Attachment.objects.exclude(file="").values_list("file", flat=True):
             paths.add(name)
@@ -396,62 +424,109 @@ class Importer:
             paths.add(name)
         for name in Emoticon.objects.filter(ipb_id__isnull=False).values_list("image", flat=True):
             paths.add(name)
-        for file, thumb in GalleryImage.objects.values_list("file", "thumbnail"):
-            paths.update(p for p in (file, thumb) if p)
         # Images and emoticons embedded in post, PM, signature and page HTML.
         media_re = re.compile(re.escape(media_prefix()) + r'([^"\'\s<>?#]+)')
         sources = [
             Post.objects.values_list("content", flat=True),
             Message.objects.values_list("content", flat=True),
             User.objects.exclude(signature="").values_list("signature", flat=True),
-            Page.objects.values_list("content", flat=True),
         ]
+        if "pages" in self.addon_files:
+            sources.append(Page.objects.values_list("content", flat=True))
         for queryset in sources:
             for html in queryset.iterator(chunk_size=2000):
                 paths.update("ipb/" + m for m in media_re.findall(html or ""))
         return {p[4:] for p in paths if p.startswith("ipb/")}
 
-    def import_files(self):
-        """Copy only the files the forum uses from IPB's uploads folder.
+    @staticmethod
+    def _strip_folder(names):
+        """Imported paths are "<folder>/<path in IPB's folder>"; return the IPB paths."""
+        return {n.split("/", 1)[1] for n in names if n and "/" in n}
 
-        Downloads and other apps' files in the same folder are left behind.
-        Files already copied are skipped, so re-runs are quick. Missing files
-        show as placeholder images on the site.
+    def gallery_files(self):
+        """Paths in IPB's uploads folder of imported Gallery images and thumbnails."""
+        names = set()
+        for file, thumb in GalleryImage.objects.filter(ipb_id__isnull=False).values_list("file", "thumbnail"):
+            names.update((file, thumb))
+        return self._strip_folder(names)
+
+    def import_files(self):
+        """Copy only the files the site uses from IPB's uploads (and downloads) folders.
+
+        Files of add-ons left out of --addon-files (including ones whose files
+        stay in IPB's folder), and other apps' files in the same folders, are
+        left behind. Files already copied are skipped, so re-runs are quick.
+        Missing images show as placeholders.
         """
         if not self.uploads_dir:
             self.log("  no --uploads folder given, so no files were copied (placeholders will show)")
             return
         if not self.uploads_dir.is_dir():
             raise FileNotFoundError(f"Uploads folder not found: {self.uploads_dir}")
-        target = Path(settings.MEDIA_ROOT) / "ipb"
+        self.log("  finding the files the site uses...")
+        forum = self.forum_files_used() if self.forum_files else set()
+        gallery = self.gallery_files() if "gallery" in self.addon_files else set()
+        gallery_folder = Addon.folder_for(Addon.GALLERY)
+        if gallery_folder == Addon.FORUM_FOLDER:
+            forum, gallery = forum | gallery, set()
+        if forum:
+            self._copy_files(sorted(forum), [self.uploads_dir], Addon.FORUM_FOLDER, "IPB uploads")
+        if gallery:
+            self.log("  Gallery files:")
+            self._copy_files(sorted(gallery), [self.uploads_dir], gallery_folder, "IPB uploads")
+        if "downloads" not in self.addon_files:
+            return
+        wanted = sorted(self.referenced_download_files())
+        if not wanted:
+            return
+        # IPB keeps Downloads files in their own folder; screenshots are often
+        # in uploads, so look in both.
+        roots = [d for d in (self.downloads_dir, self.uploads_dir) if d and d.is_dir()]
+        if self.downloads_dir and not self.downloads_dir.is_dir():
+            self.log(f"  downloads folder not found: {self.downloads_dir}; looking in uploads only")
+        self.log("  Downloads files:")
+        self._copy_files(wanted, roots, Addon.folder_for(Addon.DOWNLOADS), "IPB downloads")
+
+    def _copy_files(self, wanted, roots, target_name, label):
+        target = Path(settings.MEDIA_ROOT) / target_name
         copied = present = 0
         missing = []
-        self.log("  finding the files the site uses...")
-        wanted = sorted(self.referenced_files())
         self.log(f"  {len(wanted)} files to check")
         for done, rel in enumerate(wanted, 1):
             if done % 1000 == 0:
                 self.log(f"    {done}/{len(wanted)} checked, {copied} copied, {len(missing)} missing")
-            src = (self.uploads_dir / rel).resolve()
-            if not src.is_relative_to(self.uploads_dir.resolve()):
-                continue  # never follow paths outside the uploads folder
-            dest = target / rel
-            if not src.is_file():
+            src = None
+            for root in roots:
+                candidate = (root / rel).resolve()
+                # Never follow paths outside the folder.
+                if candidate.is_relative_to(root.resolve()) and candidate.is_file():
+                    src = candidate
+                    break
+            if src is None:
                 missing.append(rel)
                 continue
+            dest = target / rel
             if dest.is_file() and dest.stat().st_size == src.stat().st_size:
                 present += 1
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dest)
             copied += 1
-        self.done("files copied", copied)
-        self.done("files already present", present)
-        self.done("files missing in IPB uploads", len(missing))
+        suffix = "" if target_name == "ipb" else f" ({target_name})"
+        self.done(f"files copied{suffix}", copied)
+        self.done(f"files already present{suffix}", present)
+        self.done(f"files missing in {label}", len(missing))
         for rel in missing[:20]:
             self.log(f"    missing: {rel}")
         if len(missing) > 20:
             self.log(f"    ...and {len(missing) - 20} more")
+
+    def referenced_download_files(self):
+        """Paths (relative to IPB's downloads folder) of imported Downloads files and screenshots."""
+        names = set()
+        for upload, thumb in DownloadItem.objects.filter(ipb_id__isnull=False).values_list("upload", "thumbnail"):
+            names.update((upload, thumb))
+        return self._strip_folder(names)
 
     def import_gallery(self):
         """IPB Gallery: categories, permissions, albums, images and comments."""
@@ -460,6 +535,7 @@ class Importer:
             return
         names = self.words()
         users = self.user_map()
+        folder = Addon.folder_for(Addon.GALLERY)
 
         cats = []
         for row in self.src.query("SELECT * FROM {t:gallery_categories} ORDER BY category_id"):
@@ -533,8 +609,8 @@ class Importer:
                     title=(row.get("image_caption") or "")[:255] or "Image",
                     slug=(row.get("image_caption_seo") or "")[:255] or "image",
                     description=rewrite_html(row.get("image_description") or "", self.old_urls),
-                    file=f"ipb/{original}" if original else "",
-                    thumbnail=f"ipb/{thumb}" if thumb else "",
+                    file=f"{folder}/{original}" if original else "",
+                    thumbnail=f"{folder}/{thumb}" if thumb else "",
                     created_at=from_unix(row.get("image_date")) or from_unix(1),
                     view_count=row.get("image_views") or 0,
                     is_hidden=row.get("image_approved", 1) != 1,
@@ -570,6 +646,131 @@ class Importer:
         self.done("gallery albums", len(albums))
         self.done("gallery images", total)
         self.done("gallery comments", comments)
+
+    def import_downloads(self):
+        """IPB Downloads: categories, permissions, files (with screenshots and links) and comments."""
+        if not self.src.has_table("downloads_files"):
+            self.log("  no downloads tables, skipping")
+            return
+        names = self.words()
+        users = self.user_map()
+        folder = Addon.folder_for(Addon.DOWNLOADS)
+
+        cats = []
+        for row in self.src.query("SELECT * FROM {t:downloads_categories} ORDER BY cid"):
+            cid = row["cid"]
+            cats.append(DownloadCategory(
+                id=cid, ipb_id=cid,
+                name=(names.get(f"downloads_category_{cid}") or f"Category {cid}")[:255],
+                description=rewrite_html(names.get(f"downloads_category_{cid}_desc", ""), self.old_urls),
+                slug=(row.get("cname_furl") or "")[:255] or "category",
+                parent_id=row.get("cparent") or None,
+                sort_order=row.get("cposition") or 0,
+            ))
+        self.upsert(DownloadCategory, cats, ["id"], ["ipb_id", "name", "description", "slug", "parent", "sort_order"])
+        cat_ids = {c.id for c in cats}
+
+        groups = dict(MemberGroup.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
+        grants = defaultdict(dict)
+        for row in self.src.query(
+            "SELECT * FROM {t:core_permission_index} WHERE app = 'downloads' AND perm_type = 'category'"
+        ):
+            if row["perm_type_id"] not in cat_ids:
+                continue
+            # perm_2 is "view files"; fall back to "see category" when it's empty.
+            columns = {"can_view": row.get("perm_2") or row.get("perm_view"), "can_submit": row.get("perm_3"),
+                       "can_download": row.get("perm_4"), "can_comment": row.get("perm_5")}
+            for field, value in columns.items():
+                value = (value or "").strip()
+                for g in (groups.keys() if value == "*" else id_list(value)):
+                    if g in groups:
+                        grants[(row["perm_type_id"], groups[g])][field] = True
+        DownloadPermission.objects.filter(category_id__in=cat_ids, group__ipb_id__isnull=False).delete()
+        DownloadPermission.objects.bulk_create([
+            DownloadPermission(category_id=c, group_id=g, **{
+                f: v.get(f, False) for f in ("can_view", "can_download", "can_submit", "can_comment")})
+            for (c, g), v in grants.items()
+        ])
+
+        total = 0
+        for rows in self.src.batches("downloads_files", "file_id", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                if row["file_cat"] not in cat_ids:
+                    continue
+                created = from_unix(row.get("file_submitted")) or from_unix(1)
+                objs.append(DownloadFile(
+                    id=row["file_id"], ipb_id=row["file_id"], category_id=row["file_cat"],
+                    submitter_id=users.get(row.get("file_submitter")),
+                    title=(row.get("file_name") or "")[:255] or "File",
+                    slug=(row.get("file_name_furl") or "")[:255] or "file",
+                    description=rewrite_html(row.get("file_desc") or "", self.old_urls),
+                    version=(row.get("file_version") or "")[:50],
+                    created_at=created,
+                    updated_at=from_unix(row.get("file_updated")) or created,
+                    download_count=row.get("file_downloads") or 0,
+                    view_count=row.get("file_views") or 0,
+                    # file_open: 1 approved, 0 awaiting approval, -1 hidden.
+                    is_hidden=row.get("file_open", 1) != 1,
+                ))
+            self.upsert(DownloadFile, objs, ["id"],
+                        ["ipb_id", "category", "submitter", "title", "slug", "description", "version",
+                         "created_at", "updated_at", "download_count", "view_count", "is_hidden"])
+            total += len(objs)
+        DownloadFile.objects.filter(ipb_id__isnull=False, submitter__isnull=False, submitter_name="").update(
+            submitter_name=Subquery(User.objects.filter(pk=OuterRef("submitter_id")).values("username")[:1])
+        )
+        file_ids = set(DownloadFile.objects.values_list("pk", flat=True))
+
+        kinds = {"upload": DownloadItem.UPLOAD, "ssupload": DownloadItem.SCREENSHOT, "link": DownloadItem.LINK}
+        items = 0
+        for rows in self.src.batches("downloads_files_records", "record_id", batch_size=self.batch_size):
+            objs = []
+            for row in rows:
+                kind = kinds.get(row.get("record_type"))
+                # record_backup rows are older versions IPB keeps; only current files come across.
+                if kind is None or row["record_file_id"] not in file_ids or row.get("record_backup"):
+                    continue
+                location = (row.get("record_location") or "").strip()
+                thumb = (row.get("record_thumb") or "").strip()
+                is_link = kind == DownloadItem.LINK
+                if not location or (is_link and not location.startswith(("http://", "https://"))):
+                    continue
+                objs.append(DownloadItem(
+                    ipb_id=row["record_id"], file_id=row["record_file_id"], kind=kind,
+                    upload="" if is_link else f"{folder}/{location}",
+                    thumbnail=f"{folder}/{thumb}" if thumb and not is_link else "",
+                    url=location[:1000] if is_link else "",
+                    name=(row.get("record_realname") or "")[:255],
+                    size=row.get("record_size") or 0,
+                    sort_order=0 if row.get("record_default") else 1,
+                ))
+            self.upsert(DownloadItem, objs, ["ipb_id"],
+                        ["file", "kind", "upload", "thumbnail", "url", "name", "size", "sort_order"])
+            items += len(objs)
+
+        comments = 0
+        if self.src.has_table("downloads_comments"):
+            for rows in self.src.batches("downloads_comments", "comment_id", batch_size=self.batch_size):
+                objs = [
+                    DownloadComment(
+                        ipb_id=row["comment_id"], file_id=row["comment_fid"],
+                        author_id=users.get(row.get("comment_mid")),
+                        author_name=(row.get("comment_author") or "")[:255],
+                        content=rewrite_html(row.get("comment_text") or "", self.old_urls),
+                        created_at=from_unix(row.get("comment_date")) or from_unix(1),
+                        ip_address=clean_ip(row.get("comment_ip_address")),
+                        is_hidden=row.get("comment_open", 1) != 1,
+                    )
+                    for row in rows if row["comment_fid"] in file_ids
+                ]
+                self.upsert(DownloadComment, objs, ["ipb_id"],
+                            ["file", "author", "author_name", "content", "created_at", "ip_address", "is_hidden"])
+                comments += len(objs)
+        self.done("download categories", len(cats))
+        self.done("download files", total)
+        self.done("download files and screenshots", items)
+        self.done("download comments", comments)
 
     def import_messages(self):
         users = self.user_map()
@@ -874,6 +1075,40 @@ class Importer:
         if other_repeats:
             self.log(f"  {other_repeats} events repeat weekly or monthly in IPB; only their first date was kept")
 
+    def import_follows(self):
+        """Members following topics, with how often they wanted emails.
+
+        Follows set to "no notifications" in IPB are left out. Only replies
+        posted after the import are emailed.
+        """
+        if not self.src.has_table("core_follow"):
+            self.log("  no core_follow table, skipping")
+            return
+        users = self.user_map()
+        topic_ids = set(Topic.objects.values_list("pk", flat=True))
+        frequencies = dict(TopicSubscription.FREQUENCIES)
+        now = timezone.now()
+        objs, seen = [], set()
+        rows = self.src.query(
+            "SELECT follow_rel_id, follow_member_id, follow_added, follow_notify_freq "
+            "FROM {t:core_follow} WHERE follow_app = 'forums' AND follow_area = 'topic'"
+        )
+        for row in rows:
+            user_id, topic_id = users.get(row.get("follow_member_id")), row.get("follow_rel_id")
+            frequency = (row.get("follow_notify_freq") or "").lower()
+            if not user_id or topic_id not in topic_ids or frequency not in frequencies:
+                continue
+            if (user_id, topic_id) in seen:
+                continue
+            seen.add((user_id, topic_id))
+            objs.append(TopicSubscription(
+                user_id=user_id, topic_id=topic_id, frequency=frequency,
+                created_at=from_unix(row.get("follow_added")) or now,
+                last_sent_at=now, last_seen_at=now,
+            ))
+        self.upsert(TopicSubscription, objs, ["user", "topic"], ["frequency"])
+        self.done("topic follows", len(objs))
+
     def import_recount(self):
         """Recalculate the counters shown on forum and topic lists."""
         post_counts = dict(
@@ -906,7 +1141,7 @@ class Importer:
         sql = connection.ops.sequence_reset_sql(
             no_style(),
             [Forum, Topic, Post, Attachment, Conversation, Message, User, MemberGroup, Page,
-             GalleryCategory, GalleryAlbum, GalleryImage, GalleryComment],
+             GalleryCategory, GalleryAlbum, GalleryImage, GalleryComment, DownloadCategory, DownloadFile],
         )
         if sql:
             with connection.cursor() as cursor:

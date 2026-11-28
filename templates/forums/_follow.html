@@ -1,0 +1,13 @@
+<form method="post" action="{% url 'forums:follow_topic' topic.pk %}" class="follow-form">
+  {% csrf_token %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <select name="frequency" aria-label="How to email new replies" title="How to email new replies">
+    {% for value, label in follow_choices %}<option value="{{ value }}"{% if subscription.frequency == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% if subscription %}
+    <button class="button small" name="action" value="change">Save</button>
+    <button class="button small" name="action" value="unfollow">Unfollow</button>
+  {% else %}
+    <button class="button small" name="action" value="follow" title="Get new replies by email">Follow</button>
+  {% endif %}
+</form>

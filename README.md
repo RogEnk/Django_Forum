@@ -6,9 +6,11 @@ included importer.
 
 Features: boards and topics, member groups with per-forum permissions,
 private messages, a realtime chatbox at the top of the front page, reactions
-on posts, a gallery, a calendar with birthdays and events, admin-editable
-pages, banner and sidebar blocks, a message of the day, and member-selectable
-themes.
+on posts, topic following with email notifications (immediate, daily or
+weekly digest), a gallery, a downloads section, a calendar with birthdays and events, admin-editable
+pages, banner and sidebar blocks, a message of the day, member-selectable
+themes, and spam sign-up protection (email confirmation, StopForumSpam,
+throwaway-address blocking and bot traps; see docs/DEPLOY.md).
 
 ### Message of the day
 
@@ -60,7 +62,9 @@ instead.
 Skip this section if you're starting a new forum.
 
 1. Put your IPB MySQL dump in `ipb-dump/` (as `.sql` or `.sql.gz`) and a copy
-   of IPB's `uploads` folder in `ipb-uploads/`. Both folders are git-ignored.
+   of IPB's `uploads` folder in `ipb-uploads/`. If IPB has the Downloads
+   add-on, put a copy of its `downloads` folder (in the forum root) in
+   `ipb-downloads/`. These folders are git-ignored.
    Create `ipb-uploads/` even if it's empty, or podman will refuse to start.
 
 2. Start the stack with the `import` profile. MariaDB loads the dump on its
@@ -73,13 +77,24 @@ Skip this section if you're starting a new forum.
 3. In a second terminal, run the import:
 
    ```sh
-   podman compose exec web python manage.py import_ipb --uploads /ipb-uploads --old-url https://your-old-forum.example.com
+   podman compose exec web python manage.py import_ipb --uploads /ipb-uploads --downloads /ipb-downloads --old-url https://your-old-forum.example.com
    ```
 
    - `--prefix ibf_` if your IPB tables have a prefix (check with `SHOW TABLES`).
    - `--old-url` turns absolute links to the old forum inside posts into links
      on the new site. Give it once for each address the forum has used.
    - `--only posts recount` re-runs selected steps.
+   - IPB's add-on apps (Gallery, Pages and Downloads) are optional. The
+     Gallery and Downloads can be installed or not, imported or not, and
+     have their files copied or left in IPB's folder, from the admin's
+     Optional sections page (see docs/DEPLOY.md). They're
+     imported if their tables are in the dump; `--addons gallery` imports only
+     the Gallery, and `--addons` on its own skips them all. `--addon-files`
+     picks whose files the `files` step copies (default: the same add-ons), so
+     `--addon-files gallery pages` leaves large Downloads files behind.
+   - Downloads files come from `--downloads`, a copy of IPB's `downloads`
+     folder (in the forum root) placed in `ipb-downloads/`. Screenshots are
+     also looked for in `--uploads`.
    - Only files the site uses are copied from `--uploads` (the `files` step).
      Without `--uploads`, missing images show as placeholders, which is handy
      for testing on your PC without the uploads folder.
@@ -90,9 +105,11 @@ What it imports: member groups (names, admin and moderator flags), members
 (with passwords, primary and secondary groups, titles, signatures, avatars,
 bans), forums and categories, per-group forum permissions, topics (pinned,
 locked, hidden), posts, attachments, private message conversations, IPB
-Pages content (the welcome page), the Gallery (categories, permissions,
-albums, images, comments), calendar events, birthdays and emoticons.
-Downloads and Clubs are not imported.
+Pages content (the welcome page), Downloads (categories, permissions, files,
+screenshots, links, comments), the Gallery (categories, permissions,
+albums, images, comments), calendar events, birthdays, emoticons, and
+members' topic follows with their email frequency.
+Clubs are not imported.
 
 Notes:
 

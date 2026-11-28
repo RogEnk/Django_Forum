@@ -1,0 +1,14 @@
+{% load static %}
+<ul class="download-list">
+  {% for entry in files %}
+  <li>
+    <a href="{{ entry.get_absolute_url }}" class="download-thumb">{% with shot=entry.screenshot %}{% if shot %}<img src="{{ shot.thumb_url }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/image-placeholder.svg' %}'">{% else %}<img src="{% static 'img/file-placeholder.svg' %}" alt="">{% endif %}{% endwith %}</a>
+    <div>
+      <a href="{{ entry.get_absolute_url }}"><strong>{{ entry.title }}</strong></a>{% if entry.version %} <span class="muted">{{ entry.version }}</span>{% endif %}{% if entry.is_hidden %} <span class="badge muted">Hidden</span>{% endif %}
+      <div class="muted">By {{ entry.submitter_name|default:"(deleted member)" }}{% if show_category %} · <a href="{{ entry.category.get_absolute_url }}">{{ entry.category.name }}</a>{% endif %} · {{ entry.updated_at|date:"M j, Y" }} · {{ entry.download_count }} download{{ entry.download_count|pluralize }}</div>
+    </div>
+  </li>
+  {% empty %}
+  <li class="muted">No files yet.</li>
+  {% endfor %}
+</ul>

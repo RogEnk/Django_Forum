@@ -81,8 +81,22 @@ So the containers come back after a reboot:
 systemctl --user enable --now podman-restart.service
 ```
 
-**Email:** password resets need an SMTP mailbox such as `noreply@example.com`.
-Put its login in `EMAIL_URL` in `.env`.
+**Email:** sign-up confirmations and password resets need an SMTP mailbox
+such as `noreply@example.com`. Put its login in `EMAIL_URL` in `.env`. The
+host must be a name that exists in DNS and matches the mail server's
+certificate. If the mail server runs on this same machine (Virtualmin does),
+use the name on its certificate (check with
+`openssl s_client -starttls smtp -connect 127.0.0.1:587 </dev/null | openssl x509 -noout -subject -ext subjectAltName`)
+and also set `MAIL_HOST` to that name: rootless podman gives containers the
+server's own IP, so without it the connection is refused. Once the forum is
+running, test it:
+
+```sh
+podman compose -f compose.prod.yaml exec web python manage.py sendtestemail you@example.com
+```
+
+**After changing `.env`**, run `./scripts/update.sh`. `podman compose up -d`
+alone may keep the running containers with the old settings.
 
 ## 2. Start the forum
 
@@ -107,6 +121,7 @@ In the admin (`/forums/admin/`):
 - **Site pages > Pages:** create a welcome page and tick **Is home** to show it at the
   site root.
 - **Site pages > Banners:** upload a banner for the top of every page.
+- **Site pages > Favicons:** upload the small icon shown in browser tabs.
 - **Site pages > Sidebar blocks:** boxes for the front page's right-hand column,
   such as birthdays, upcoming events or your own HTML.
 - **Accounts > Member groups** and each forum's permissions: who can see and
@@ -123,6 +138,13 @@ Add the nightly job with `crontab -e`:
 ```
 
 Also copy `backups/` off the server regularly.
+
+Add the hourly job that emails daily and weekly digests of followed topics
+(see "Following topics" below) to the same crontab:
+
+```
+7 * * * * cd /home/forum/forums && ./scripts/send-digests.sh >> data/digests.log 2>&1
+```
 
 ## Updating the forum later
 
@@ -150,7 +172,7 @@ podman compose -f compose.prod.yaml up -d
 ```
 
 Once everything works over HTTPS, set `SECURE_HSTS_SECONDS=31536000` in
-`.env` and run `podman compose -f compose.prod.yaml up -d`.
+`.env` and run `./scripts/update.sh`.
 
 ## Importing from IPB
 
@@ -163,8 +185,7 @@ files in `~/public_html/forums`. Adjust the paths if yours differ.
 Keep IPB live while you test. Point a sub-domain such as `new.example.com` at
 the server with its own SSL certificate, add the directives from
 `deploy/apache.conf` to it, and add it to `ALLOWED_HOSTS` and
-`CSRF_TRUSTED_ORIGINS` in `.env`. Then run
-`podman compose -f compose.prod.yaml up -d`.
+`CSRF_TRUSTED_ORIGINS` in `.env`. Then run `./scripts/update.sh`.
 
 1. **Settings.** In `.env`, set `IPB_PREFIX` to IPB's table prefix and
    `OLD_URLS` to the addresses the old forum used, so links inside posts point
@@ -190,6 +211,9 @@ the server with its own SSL certificate, add the directives from
    [ -L ipb-uploads ] || rm -rf ipb-uploads
    ln -sfn ~/public_html/forums/uploads ipb-uploads
    ls ipb-uploads/ | head -3     # should show monthly_... folders
+   # Only if IPB has the Downloads add-on: its files are in "downloads" in the forum root
+   [ -L ipb-downloads ] || rm -rf ipb-downloads
+   ln -sfn ~/public_html/forums/downloads ipb-downloads
    ```
 
 3. **Load it and import.**
@@ -203,10 +227,12 @@ the server with its own SSL certificate, add the directives from
 
    `import.sh` starts the import database, waits until the dump has loaded
    (several minutes for a large one), imports, and stops the database again.
-   The `files` step copies **only** the files the forum and gallery use:
-   attachments, avatars, gallery images, and images and emoticons embedded in
-   posts. IPB Downloads stay behind. Re-runs skip files already copied. It
-   lists any files IPB itself is missing; those show as placeholder images.
+   The `files` step copies **only** the files the site uses: attachments,
+   avatars, images and emoticons embedded in posts, and the files of the
+   add-ons you import (gallery images, Downloads files and screenshots).
+   Downloads can be large; to import them but leave the files behind, see
+   "Optional IPB add-ons" below. Re-runs skip files already copied. It lists
+   any files IPB itself is missing; those show as placeholder images.
 
 4. **Check it** at `https://new.example.com/forums/`: the counts printed by
    the import, a few old topics, images and attachments in posts, a PM
@@ -246,9 +272,10 @@ somewhere safe, and remove the test sub-domain.
 
 Member groups, members (with passwords, groups, titles, signatures,
 avatars, bans and birthdays), forums and permissions, topics, posts,
-attachments, private messages, Pages content, the Gallery, calendar events
-and emoticons. Downloads and Clubs are not imported. Old IPB links redirect
-to the new pages. See the README for details.
+attachments, private messages, calendar events, emoticons and members'
+topic follows (with their email frequency), plus the
+optional add-ons: Pages content, the Gallery and Downloads. Clubs are not
+imported. Old IPB links redirect to the new pages. See the README for details.
 
 ### Re-running import steps
 
@@ -261,6 +288,71 @@ cd ~/forums
 
 It uses the dump already loaded into the import database. To load a fresh
 dump, repeat step 2 of the rehearsal first.
+
+### Optional sections: Gallery and Downloads
+
+The Gallery and Downloads are optional. Set them up in the admin under
+**Optional sections > Optional sections**, each on its own:
+
+- **Installed**: whether the section is on the site. When it's off, its pages
+  return "not found", it leaves the menus and the front page, and its admin
+  pages are hidden. Nothing is deleted, so it can be turned on again later.
+  An installed section shows in the menu once it has a category.
+- **Import from IPB**: whether the IPB import brings it over (categories,
+  permissions, images or files, comments).
+- **IPB files**: where its imported files live.
+  - *Copy them to a new folder* copies only the files the forum uses into
+    `data/media/<folder>/`. The default folder is `ipb` for the Gallery
+    (next to the forum's own files) and `ipb-downloads` for Downloads; set
+    **Folder name** to use another one.
+  - *Leave them in IPB's existing folder* copies nothing. Fill in **IPB folder
+    on the server** (for example `/home/USER/public_html/forums/uploads` for
+    the Gallery, `.../forums/downloads` for Downloads), and the page shows the
+    Apache lines that serve the files from there. Add them above the media
+    `Alias` (see `deploy/apache.conf`) and reload Apache. IPB's folder must
+    then stay where it is.
+
+**Pages** (IPB's Pages add-on, used for the welcome page) is listed too, with
+only **Import from IPB**: the Pages section itself is always installed, and
+its images are copied with the forum's own files.
+
+Changing the folder or file setting points the imported items at the new
+place straight away. The files themselves aren't moved: run the import's
+`files` step to copy them, or add the Apache lines for files left in place.
+
+To import, tick the sections in the list, pick **Import the selected sections
+from IPB now** and press Go. The import runs in the background; follow it
+under **Optional sections > IPB imports**. The import database must be
+running first:
+
+```sh
+cd ~/forums
+podman compose -f compose.prod.yaml --profile import up -d ipb-db
+# ...import from the admin, then when it has finished:
+podman compose -f compose.prod.yaml --profile import stop ipb-db
+```
+
+Or run it on the server, which starts and stops the import database for you:
+
+```sh
+./scripts/import.sh gallery downloads files
+```
+
+`import.sh` follows the admin settings too. The two `.env` settings below
+can narrow it further: a section is
+only imported, or its files copied, when both allow it. Empty means all;
+`none` means none.
+
+```sh
+IPB_ADDONS="gallery pages downloads"   # add-ons to import
+IPB_ADDON_FILES="gallery pages"        # add-ons whose files the files step copies
+```
+
+Downloads files come from IPB's `downloads` folder in the forum root, linked
+as `ipb-downloads` (see step 2 of the rehearsal); screenshots are also looked
+for in `ipb-uploads`. An add-on that was never installed in IPB is skipped
+automatically. On a new forum, add categories (and which groups may view,
+download, submit or comment) in the admin.
 
 ### Emoticons
 
@@ -319,6 +411,38 @@ After a swap, `scripts/import.sh` swaps again whenever it re-imports.
 `--add-missing` also adds the standard set (`:)`, `:(`, `:D`, `;)` and so on)
 for codes the forum doesn't have, which gives a new forum a ready-made picker.
 
+## Spam sign-ups
+
+New sign-ups go through these checks. Each one can be turned off in `.env`
+(see `.env.prod.example`):
+
+- **Email confirmation.** The account stays inactive until the member clicks
+  the link emailed to them (valid 3 days), so outgoing mail (`EMAIL_URL`)
+  must work. Test it with a sign-up of your own after setting up. The sign-in
+  page has a "Resend confirmation email" link.
+- **StopForumSpam.** The sign-up's IP address and a hash of its email (not
+  the address itself) are looked up at stopforumspam.com, a free shared list
+  of known forum spammers. Listed ones are refused when the confidence is at
+  least `STOPFORUMSPAM_MIN_CONFIDENCE` (0 to 100, default 25). If the service
+  can't be reached, the sign-up goes ahead.
+- **Throwaway addresses.** Over 10,000 disposable mail services (mailinator
+  and friends) are refused, plus any domains in `BLOCKED_EMAIL_DOMAINS`.
+  Refresh the list now and then with
+  `podman compose -f compose.prod.yaml exec web python manage.py update_disposable_domains`.
+- **Bot traps.** A form field people never see, and a minimum time
+  (`REGISTRATION_MIN_SECONDS`) to fill in the form.
+
+Unconfirmed accounts keep their names taken. To list those older than a
+week, then delete them:
+
+```sh
+podman compose -f compose.prod.yaml exec web python manage.py purge_unconfirmed
+podman compose -f compose.prod.yaml exec web python manage.py purge_unconfirmed --apply
+```
+
+Only accounts that never signed in and weren't imported are deleted. Members
+from the old forum and existing accounts aren't affected by any of this.
+
 ## Reactions
 
 Members react to posts (Like, Haha, Thanks, Confused, Sad), one reaction per
@@ -332,6 +456,38 @@ reaction kind joins the forum's kind of the same name, or gets a new one with
 the closest Noto Emoji (IPB's own pictures aren't copied). Old "+1" reputation
 from before IPB 4.2 becomes Like. Run it on its own with
 `./scripts/import.sh reactions`; re-running only adds what's new.
+
+## Following topics
+
+Members click **Follow** at the top of a topic to have its new replies
+emailed to them, choosing **Immediately**, **Daily digest** or **Weekly
+digest**. They manage everything they follow at `/forums/followed/` (linked
+from their profile), and every email has a link to unfollow without signing
+in, which mail apps also offer as their own "Unsubscribe" button.
+
+- **Immediately:** sent as soon as the reply is posted. To keep a busy topic
+  from flooding someone's inbox, they get one email per topic until they have
+  visited it again.
+- **Daily and weekly digests:** one email per member listing the new replies
+  in all the topics they follow that way (up to five per topic). Daily digests
+  go out at `DIGEST_HOUR` (default 7, in `TIME_ZONE`); weekly ones at the same
+  hour on `DIGEST_WEEKDAY` (0 = Monday, the default, to 6 = Sunday). They need
+  the hourly cron job from section 4. Each run sends only what is due, so a
+  missed run is caught up by the next one, and running it by hand is harmless:
+  `./scripts/send-digests.sh`.
+
+Members never get emails about their own replies, hidden posts, or topics they
+are no longer allowed to read. The `follows` import step brings over IPB's
+topic follows with each member's chosen frequency; only replies posted after
+the import are emailed.
+
+Settings in `.env`:
+
+- `SITE_URL`: the site's address for links in the emails, e.g.
+  `https://example.com`. Defaults to the first `CSRF_TRUSTED_ORIGINS` entry.
+- `TOPIC_EMAILS`: `all` (default), `staff` to email only staff accounts, or
+  `off`. Use `staff` while testing on a copy of a live forum, so imported
+  members aren't emailed about test posts.
 
 ## Message of the day
 
@@ -361,6 +517,14 @@ The picture across the top of every page is set in the admin under
 **Pages > Banners**. Add a banner, upload the image, and tick *Is active*.
 Only one banner shows at a time, so activating a new one switches the old one
 off. With no active banner, the header shows `SITE_LOGO` or the site name.
+
+## Changing the favicon
+
+The favicon is the small icon in browser tabs and bookmarks. In the admin, go
+to **Pages > Favicons**, add one, upload a `.ico`, `.png` or `.svg` file and
+tick *Is active*. Only one is used at a time. With none active, pages use a
+plain built-in icon. Browsers cache favicons hard, so a change can take a
+reload or two to show.
 
 ## Notes
 

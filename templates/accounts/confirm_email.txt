@@ -1,0 +1,7 @@
+Hi {{ user.username }},
+
+Thanks for signing up. Please confirm your email address to finish creating your account:
+
+{{ link }}
+
+The link works for 3 days. If you didn't sign up, you can ignore this email and the account won't be used.

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Forums{% endblock %} - {{ SITE_NAME|default:"Forums" }}</title>
+  {% with favicon=site_favicon %}{% if favicon %}<link rel="icon" href="{{ favicon.url }}" type="{{ favicon.content_type }}">{% else %}<link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">{% endif %}{% endwith %}
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   <link rel="stylesheet" href="{% static 'css/themes.css' %}">
   {% if THEME_FONTS %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,7 +43,7 @@
     <nav class="main-nav">
       <div class="wrap nav-row">
         <ul class="nav-tabs">
-          <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'events' %} class="active"{% endif %}>Browse</a></li>
+          <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %} class="active"{% endif %}>Browse</a></li>
           {% for p in nav_pages %}<li><a href="{{ p.get_absolute_url }}"{% if section == 'pages' and request.path == p.get_absolute_url %} class="active"{% endif %}>{{ p.title }}</a></li>{% endfor %}
           <li><a href="{% url 'forums:index' %}#chatbox">Chat</a></li>
         </ul>
@@ -52,11 +53,12 @@
         </form>
       </div>
     </nav>
-    {% if section == 'forums' or section == 'gallery' or section == 'events' %}
+    {% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %}
     <nav class="sub-nav">
       <ul class="wrap">
         <li><a href="{% url 'forums:index' %}"{% if section == 'forums' %} class="active"{% endif %}>Forums</a></li>
-        <li><a href="{% url 'gallery:index' %}"{% if section == 'gallery' %} class="active"{% endif %}>Gallery</a></li>
+        {% if addons.gallery %}<li><a href="{% url 'gallery:index' %}"{% if section == 'gallery' %} class="active"{% endif %}>Gallery</a></li>{% endif %}
+        {% if addons.downloads %}<li><a href="{% url 'downloads:index' %}"{% if section == 'downloads' %} class="active"{% endif %}>Downloads</a></li>{% endif %}
         <li><a href="{% url 'events:index' %}"{% if section == 'events' %} class="active"{% endif %}>Calendar</a></li>
         <li><a href="{% url 'forums:search' %}">Search</a></li>
       </ul>
@@ -75,8 +77,10 @@
       <span class="muted">·</span>
       <a href="{% url 'forums:index' %}">Forums</a>
       <span class="muted">·</span>
-      <a href="{% url 'gallery:index' %}">Gallery</a>
-      <span class="muted">·</span>
+      {% if addons.gallery %}<a href="{% url 'gallery:index' %}">Gallery</a>
+      <span class="muted">·</span>{% endif %}
+      {% if addons.downloads %}<a href="{% url 'downloads:index' %}">Downloads</a>
+      <span class="muted">·</span>{% endif %}
       <a href="{% url 'events:index' %}">Calendar</a>
       <form class="theme-picker" method="post" action="{% url 'accounts:set_theme' %}">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -87,6 +91,8 @@
     </div>
   </footer>
   <script src="{% static 'js/embeds.js' %}" defer></script>
+  {% if user.is_authenticated %}{{ missed_reactions|json_script:"missed-reactions" }}
+  <script src="{% static 'js/notify.js' %}" data-ws-path="{% url 'forums:index' %}ws/notify/"></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 {% endwith %}

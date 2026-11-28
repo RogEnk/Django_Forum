@@ -1,30 +1,88 @@
+import logging
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from apps.forums import permissions
 
-from .forms import ProfileForm, RegistrationForm
+from apps.forums.services import client_ip
+
+from . import confirmation
+from .forms import ProfileForm, RegistrationForm, ResendConfirmationForm
 from .models import MemberGroup, User
 from .themes import COOKIE, THEMES
+
+log = logging.getLogger(__name__)
 
 
 def register(request):
     if request.user.is_authenticated:
         return redirect("forums:index")
-    form = RegistrationForm(request.POST or None)
+    form = RegistrationForm(request.POST or None, ip=client_ip(request))
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
         user.primary_group = MemberGroup.default_group()
+        user.is_active = not settings.REGISTRATION_EMAIL_CONFIRM
+        if not user.is_active:
+            try:
+                with transaction.atomic():
+                    user.save()
+                    confirmation.send(request, user)
+            except Exception:  # noqa: BLE001
+                # Usually outgoing mail (EMAIL_URL) isn't working. Nothing is saved,
+                # so the person can simply try again later.
+                log.exception("Couldn't send the sign-up confirmation email to %s", user.email)
+                form.add_error(None, "Sorry, we couldn't send the confirmation email just now, so your "
+                                     "account wasn't created. Please try again later.")
+                return render(request, "accounts/register.html", {
+                    "form": form, "confirm_email": True,
+                }, status=503)
+            return redirect("accounts:confirm_sent")
         user.save()
-        login(request, user)
+        login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
         messages.success(request, f"Welcome, {user.username}!")
         return redirect("forums:index")
-    return render(request, "accounts/register.html", {"form": form})
+    return render(request, "accounts/register.html", {
+        "form": form, "confirm_email": settings.REGISTRATION_EMAIL_CONFIRM,
+    })
+
+
+def confirm_email(request, uidb64, token):
+    user = confirmation.user_for(uidb64, token)
+    if user is None:
+        return render(request, "accounts/message.html", {
+            "title": "Link not valid",
+            "message": "This confirmation link has expired or was already used. "
+                       "You can ask for a new one from the sign-in page.",
+        }, status=400)
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+    messages.success(request, f"Your email is confirmed. Welcome, {user.username}!")
+    return redirect("forums:index")
+
+
+def resend_confirmation(request):
+    form = ResendConfirmationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = User.objects.filter(
+            email__iexact=form.cleaned_data["email"], is_active=False, last_login__isnull=True
+        ).first()
+        if user is not None:
+            confirmation.send(request, user)
+        # Same answer either way, so the form can't be used to find accounts.
+        return redirect("accounts:confirm_sent")
+    return render(request, "accounts/form_page.html", {
+        "form": form, "title": "Resend confirmation email", "button": "Send link",
+        "intro": "Enter the email address you signed up with and we'll send a new confirmation link.",
+    })
 
 
 def profile(request, pk, slug=None):

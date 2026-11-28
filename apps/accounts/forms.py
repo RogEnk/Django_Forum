@@ -1,17 +1,42 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.db.models import Q
 
 from apps.forums.templatetags.forum_tags import sanitize
 
+from . import spam
 from .models import User
+
+SPAM_MESSAGE = "Sorry, this sign-up looks like spam. If that's wrong, please contact the forum staff."
 
 
 class RegistrationForm(UserCreationForm):
     email = forms.EmailField(required=True)
+    # Bot traps: a field people never see (bots fill it in), and when the form was shown.
+    website = forms.CharField(required=False, label="Leave this empty",
+                              widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    started = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta:
         model = User
         fields = ("username", "email")
+
+    def __init__(self, *args, ip=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ip = ip
+        if not self.is_bound:
+            self.initial["started"] = spam.form_token()
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("website") or spam.filled_too_fast(cleaned.get("started")):
+            raise forms.ValidationError(SPAM_MESSAGE, code="bot")
+        email = cleaned.get("email")
+        if email and not self.errors:
+            hit = spam.stopforumspam_hit(email, self.ip)
+            if hit:
+                raise forms.ValidationError(SPAM_MESSAGE, code=f"stopforumspam_{hit}")
+        return cleaned
 
     def clean_username(self):
         username = self.cleaned_data["username"]
@@ -21,9 +46,36 @@ class RegistrationForm(UserCreationForm):
 
     def clean_email(self):
         email = self.cleaned_data["email"]
+        if spam.is_blocked_domain(email):
+            raise forms.ValidationError("Please use a permanent email address, not a throwaway one.")
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("An account with that email already exists.")
         return email
+
+
+class LoginForm(AuthenticationForm):
+    """Says so when the account is waiting for its email to be confirmed."""
+
+    def clean(self):
+        try:
+            return super().clean()
+        except forms.ValidationError:
+            name, password = self.cleaned_data.get("username"), self.cleaned_data.get("password")
+            if name and password:
+                waiting = User.objects.filter(
+                    Q(username__iexact=name) | Q(email__iexact=name), is_active=False, last_login__isnull=True
+                ).first()
+                if waiting is not None and waiting.check_password(password):
+                    raise forms.ValidationError(
+                        "Please confirm your email address first: click the link we emailed you. "
+                        "Need a new one? Use \"Resend confirmation email\" below.",
+                        code="unconfirmed",
+                    ) from None
+            raise
+
+
+class ResendConfirmationForm(forms.Form):
+    email = forms.EmailField()
 
 
 from .themes import CHOICES as THEME_CHOICES  # noqa: E402

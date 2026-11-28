@@ -76,6 +76,10 @@ class User(AbstractUser):
     birthday_month = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
     birthday_year = models.PositiveSmallIntegerField(null=True, blank=True)
     theme = models.CharField(max_length=20, blank=True, default="", help_text="The site's look for this member.")
+    reactions_seen_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Reactions to their posts after this still pop up on their next visit.",
+    )
 
     def __str__(self):
         return self.username

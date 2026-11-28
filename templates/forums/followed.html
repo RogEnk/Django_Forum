@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load media_tags %}
+
+{% block title %}Followed topics{% endblock %}
+
+{% block content %}
+<nav class="crumbs"><a href="{% url 'forums:index' %}">Forums</a></nav>
+<div class="page-head">
+  <div>
+    <h1>Followed topics</h1>
+    <p class="muted">New replies in these topics are emailed to {% if user.email %}{{ user.email }}{% else %}you once you <a href="{% url 'accounts:edit_profile' %}">add an email address</a>{% endif %}. Use <strong>Follow</strong> at the top of any topic to add it here.</p>
+  </div>
+</div>
+{% include "forums/_pagination.html" %}
+<section class="box">
+  <h2 class="box-title">Topics you follow</h2>
+  <ol class="rows">
+  {% for subscription in page %}{% with topic=subscription.topic %}
+    <li class="row topic-row">
+      <div class="row-main">
+        <h3 class="row-title"><a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a></h3>
+        <p class="row-desc">In <a href="{{ topic.forum.get_absolute_url }}">{{ topic.forum.name }}</a> · last reply {{ topic.last_post_at|date:"M j, Y g:i A" }}</p>
+      </div>
+      <div class="row-follow">{% include "forums/_follow.html" with next="followed" %}</div>
+    </li>
+  {% endwith %}{% empty %}
+    <li class="row padded muted">You aren't following any topics yet.</li>
+  {% endfor %}
+  </ol>
+</section>
+{% if page.paginator.count > 1 %}
+<form method="post" class="unfollow-all">
+  {% csrf_token %}
+  <button class="button small danger" name="action" value="unfollow_all" onclick="return confirm('Stop following all {{ page.paginator.count }} topics?')">Unfollow all topics</button>
+</form>
+{% endif %}
+{% include "forums/_pagination.html" %}
+{% endblock %}

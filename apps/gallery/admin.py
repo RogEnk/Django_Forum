@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from apps.addons.admin_mixins import SectionAdminMixin
+
 from .models import Album, Category, CategoryPermission, Comment, Image
 
 
@@ -9,7 +11,7 @@ class CategoryPermissionInline(admin.TabularInline):
 
 
 @admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
+class CategoryAdmin(SectionAdminMixin, admin.ModelAdmin):
     list_display = ("name", "parent", "sort_order")
     list_editable = ("sort_order",)
     inlines = [CategoryPermissionInline]
@@ -17,7 +19,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 
 @admin.register(Album)
-class AlbumAdmin(admin.ModelAdmin):
+class AlbumAdmin(SectionAdminMixin, admin.ModelAdmin):
     list_display = ("name", "category", "owner", "visibility", "created_at")
     list_filter = ("category", "visibility")
     search_fields = ("name",)
@@ -26,7 +28,7 @@ class AlbumAdmin(admin.ModelAdmin):
 
 
 @admin.register(Image)
-class ImageAdmin(admin.ModelAdmin):
+class ImageAdmin(SectionAdminMixin, admin.ModelAdmin):
     list_display = ("title", "category", "album", "uploader_name", "created_at", "is_hidden")
     list_filter = ("category", "is_hidden")
     search_fields = ("title", "uploader_name")
@@ -35,6 +37,6 @@ class ImageAdmin(admin.ModelAdmin):
 
 
 @admin.register(Comment)
-class CommentAdmin(admin.ModelAdmin):
+class CommentAdmin(SectionAdminMixin, admin.ModelAdmin):
     list_display = ("image", "author_name", "created_at", "is_hidden")
     raw_id_fields = ("image", "author")

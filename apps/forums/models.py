@@ -191,3 +191,32 @@ class PostReaction(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["post", "user"], name="one_reaction_per_post")]
         indexes = [models.Index(fields=["post", "reaction"])]
+
+
+class TopicSubscription(models.Model):
+    """A member following a topic: new replies are emailed to them."""
+
+    IMMEDIATE, DAILY, WEEKLY = "immediate", "daily", "weekly"
+    FREQUENCIES = [
+        (IMMEDIATE, "Immediately"),
+        (DAILY, "Daily digest"),
+        (WEEKLY, "Weekly digest"),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="topic_subscriptions")
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="subscriptions")
+    frequency = models.CharField(max_length=10, choices=FREQUENCIES, default=IMMEDIATE)
+    created_at = models.DateTimeField(default=timezone.now)
+    # Immediate: when the last email went out. Digests: replies up to this
+    # time have been sent.
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    # When the member last opened the topic. After an immediate email, no more
+    # are sent for the topic until they have been back to read it.
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "topic"], name="one_subscription_per_topic")]
+        indexes = [models.Index(fields=["topic", "frequency"]), models.Index(fields=["frequency", "user"])]
+
+    def __str__(self):
+        return f"{self.user} follows {self.topic} ({self.frequency})"

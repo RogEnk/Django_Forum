@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Add a file{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'downloads:index' %}">Downloads</a> › <a href="{{ category.get_absolute_url }}">{{ category.name }}</a></p>
+<div class="narrow">
+  <h1>Add a file</h1>
+  <form method="post" enctype="multipart/form-data" class="stacked">{% csrf_token %}{{ form.as_div }}<button class="button primary" type="submit">Add file</button></form>
+</div>
+{% endblock %}

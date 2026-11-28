@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Unfollow{% endblock %}
+{% block content %}
+<div class="narrow">
+  {% if done %}
+    <h1>Done</h1>
+    <p>{% if kind == "all" %}You've stopped following all topics. No more topic emails will be sent to you.{% else %}You've stopped following this topic. No more emails will be sent about it.{% endif %}</p>
+  {% else %}
+    <h1>Unfollow</h1>
+    <p>{% if kind == "all" %}Stop following every topic, so no more topic emails are sent to you?{% else %}Stop following "{{ subscription.topic.title }}" and its emails?{% endif %}</p>
+    <form method="post">
+      <button type="submit" class="button primary">Unfollow</button>
+    </form>
+  {% endif %}
+  <p>{% if user.is_authenticated %}<a href="{% url 'forums:followed' %}">Topics you follow</a> · {% endif %}<a href="{% url 'forums:index' %}">Back to the forums</a></p>
+</div>
+{% endblock %}

@@ -9,7 +9,7 @@
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="button primary">Sign in</button>
   </form>
-  <p><a href="{% url 'accounts:password_reset' %}">Forgot your password?</a></p>
+  <p><a href="{% url 'accounts:password_reset' %}">Forgot your password?</a> · <a href="{% url 'accounts:resend_confirmation' %}">Resend confirmation email</a></p>
   <p>New here? <a href="{% url 'accounts:register' %}">Create an account</a>.</p>
   <p class="muted">Members from the old forum can sign in with their existing name and password.</p>
 </div>

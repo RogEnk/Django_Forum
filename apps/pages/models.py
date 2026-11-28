@@ -1,3 +1,4 @@
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.urls import reverse
 
@@ -139,3 +140,42 @@ class MotdQuote(models.Model):
 
     def __str__(self):
         return self.text[:60]
+
+
+class Favicon(models.Model):
+    """The small icon browsers show in the tab and bookmarks."""
+
+    icon = models.FileField(
+        upload_to="favicons/", max_length=500,
+        validators=[FileExtensionValidator(["ico", "png", "svg", "gif", "jpg", "jpeg", "webp"])],
+        help_text="A .ico, .png or .svg file. Square images of 32x32 pixels or more work best.",
+    )
+    is_active = models.BooleanField(
+        default=True, help_text="Use this icon. Only one icon is used at a time."
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    TYPES = {
+        "ico": "image/x-icon", "png": "image/png", "svg": "image/svg+xml", "gif": "image/gif",
+        "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
+    }
+
+    class Meta:
+        ordering = ["-is_active", "-updated_at"]
+
+    def __str__(self):
+        return self.icon.name.rsplit("/", 1)[-1]
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_active:
+            Favicon.objects.exclude(pk=self.pk).filter(is_active=True).update(is_active=False)
+
+    @property
+    def content_type(self):
+        return self.TYPES.get(self.icon.name.rsplit(".", 1)[-1].lower(), "image/x-icon")
+
+    @property
+    def url(self):
+        """The file's address, changed on each save so browsers drop a cached old icon."""
+        return f"{self.icon.url}?v={int(self.updated_at.timestamp())}"

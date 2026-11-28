@@ -38,6 +38,18 @@ class ImporterTests(TestCase):
         self.importer.run(["reactions"])
         self.assertEqual(PostReaction.objects.count(), 6)
 
+    def test_topic_follows(self):
+        from apps.forums.models import TopicSubscription
+
+        follows = sorted(TopicSubscription.objects.values_list("user__ipb_id", "topic_id", "frequency"))
+        self.assertEqual(follows, [(1, 10, "daily"), (2, 10, "immediate"), (2, 11, "weekly")])
+        # Replies from before the import aren't emailed in the first digest.
+        self.assertFalse(TopicSubscription.objects.filter(last_sent_at__isnull=True).exists())
+        TopicSubscription.objects.filter(topic_id=11).update(frequency="daily")
+        self.importer.run(["follows"])
+        self.assertEqual(TopicSubscription.objects.count(), 3)
+        self.assertEqual(TopicSubscription.objects.get(topic_id=11).frequency, "weekly")
+
     def test_motd_quotes_from_laugh_reactions(self):
         quotes = {q.post_id: q for q in MotdQuote.objects.all()}
         # 101 and 104 have two "Haha" each; 100 has only one.
@@ -227,6 +239,85 @@ class ImporterTests(TestCase):
                 logs.clear()
                 Importer(self.source, log=logs.append, uploads_dir=uploads).run(["files"])
                 self.assertIn("  files copied: 0", logs)
+
+    def test_downloads(self):
+        from apps.downloads import permissions as dperms
+        from apps.downloads.models import Category, Comment, File, Item
+
+        mods = Category.objects.get(pk=1)
+        self.assertEqual((mods.name, mods.description), ("Mods", "<p>Game mods</p>"))
+        pack = File.objects.get(pk=30)
+        self.assertEqual((pack.title, pack.version, pack.download_count, pack.submitter_name),
+                         ("Skin pack", "1.2", 12, "Alice"))
+        self.assertTrue(File.objects.get(pk=31).is_hidden)  # awaiting approval in IPB
+        items = {i.ipb_id: i for i in Item.objects.all()}
+        self.assertNotIn(501, items)  # an old version IPB kept as a backup
+        self.assertEqual(items[500].upload.name, "ipb-downloads/monthly_2020_02/skins.zip.abc")
+        self.assertEqual(items[500].display_name, "skins.zip")
+        self.assertEqual(items[502].kind, Item.SCREENSHOT)
+        self.assertEqual(items[502].thumbnail.name, "ipb-downloads/monthly_2020_02/shot.thumb.png")
+        self.assertEqual((items[503].kind, items[503].url), (Item.LINK, "https://mirror.example.com/skins.zip"))
+        self.assertEqual(Comment.objects.get(ipb_id=800).file, pack)
+        guest, alice = AnonymousUser(), User.objects.get(ipb_id=2)
+        self.assertTrue(dperms.can(guest, "view", mods))
+        self.assertFalse(dperms.can(guest, "download", mods))
+        self.assertTrue(dperms.can(alice, "download", mods))
+        self.assertFalse(dperms.can(alice, "view", Category.objects.get(pk=2)))
+        # Old IPB links keep working.
+        self.assertEqual(self.client.get("/files/file/30-skin-pack/").status_code, 200)
+        self.assertEqual(self.client.get("/files/file/31-pending/").status_code, 404)
+
+    def test_files_copies_downloads_from_both_folders(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as uploads, tempfile.TemporaryDirectory() as downloads, \
+                tempfile.TemporaryDirectory() as media:
+            (Path(downloads) / "monthly_2020_02").mkdir()
+            (Path(downloads) / "monthly_2020_02/skins.zip.abc").write_bytes(b"zip")
+            (Path(uploads) / "monthly_2020_02").mkdir()
+            (Path(uploads) / "monthly_2020_02/shot.png").write_bytes(b"png")
+            logs = []
+            with self.settings(MEDIA_ROOT=media):
+                Importer(self.source, log=logs.append, uploads_dir=uploads, downloads_dir=downloads).run(["files"])
+                copied = {str(p.relative_to(Path(media) / "ipb-downloads"))
+                          for p in (Path(media) / "ipb-downloads").rglob("*") if p.is_file()}
+                self.assertEqual(copied, {"monthly_2020_02/skins.zip.abc", "monthly_2020_02/shot.png"})
+                # The hidden file's upload and the screenshot's thumbnail aren't on disk.
+                self.assertIn("  files missing in IPB downloads: 2", logs)
+                import shutil
+
+                shutil.rmtree(Path(media) / "ipb-downloads")
+                Importer(self.source, log=lambda *_: None, uploads_dir=uploads, downloads_dir=downloads,
+                         addon_files=["gallery", "pages"]).run(["files"])
+                self.assertFalse((Path(media) / "ipb-downloads").exists())
+
+    def test_addon_files_can_be_left_out(self):
+        from apps.gallery.models import Image
+
+        all_files = self.importer.referenced_files()
+        self.assertIn("monthly_2020_01/orig.40.jpg", all_files)
+        no_gallery = Importer(self.source, log=lambda *_: None, addon_files=["pages"]).referenced_files()
+        self.assertNotIn("monthly_2020_01/orig.40.jpg", no_gallery)
+        self.assertIn("monthly_2020_01/pic.jpg", no_gallery)  # forum files still copied
+        # Files only follow add-ons that are imported.
+        self.assertEqual(Importer(self.source, addons=[], addon_files=["gallery"]).addon_files, set())
+        self.assertTrue(Image.objects.exists())
+
+    def test_addons_can_be_skipped(self):
+        from apps.gallery.models import Image
+        from apps.pages.models import Page
+
+        Image.objects.all().delete()
+        Page.objects.all().delete()
+        logs = []
+        Importer(self.source, log=logs.append, addons=[]).run(["pages", "gallery"])
+        self.assertFalse(Image.objects.exists())
+        self.assertFalse(Page.objects.exists())
+        self.assertIn("Skipping gallery (add-on not selected)", logs)
+        Importer(self.source, log=lambda *_: None, addons=["gallery"]).run(["pages", "gallery"])
+        self.assertTrue(Image.objects.exists())
+        self.assertFalse(Page.objects.exists())
 
     def test_file_lists(self):
         import tempfile

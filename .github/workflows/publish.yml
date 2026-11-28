@@ -1,0 +1,82 @@
+# Publishes this repository to git@github.com:RogEnk/Django_Forum.git (main)
+# when a version tag is pushed:
+#
+#   git tag v1.1 && git push origin v1.1
+#
+# or when run by hand (Actions > Publish > Run workflow).
+#
+# What is published: the tagged commit's files, minus the private/ folder,
+# as one snapshot commit, so this repository's history is never published.
+# It refuses to publish if any word in private/mirror-blocklist.txt appears
+# in the files that would be published.
+#
+# One-time setup (already done): a deploy key with write access on
+# Django_Forum, and its private half in this repository's MIRROR_SSH_KEY secret.
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'RogEnk/Forums'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Build the public snapshot
+        id: snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Everything except private/.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/public-index"
+          git read-tree HEAD
+          git rm -r -q --cached --ignore-unmatch private
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          # Safety check: no blocked word in anything that would be published.
+          if [ -s private/mirror-blocklist.txt ]; then
+            if git grep -I -i -n -F -f private/mirror-blocklist.txt --cached -- . ; then
+              echo "::error::Words from private/mirror-blocklist.txt appear above. Nothing was published."
+              exit 1
+            fi
+          fi
+
+      - name: Push to Django_Forum
+        env:
+          MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+          TREE: ${{ steps.snapshot.outputs.tree }}
+        run: |
+          test -n "$MIRROR_SSH_KEY" || { echo "::error::Secret MIRROR_SSH_KEY is not set."; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$MIRROR_SSH_KEY" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
+          git remote add mirror git@github.com:RogEnk/Django_Forum.git
+          name="${GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || name="$(git rev-parse --short HEAD)"
+          msg="$(printf 'Release %s\n\n%s' "$name" "$(git log -1 --format=%s HEAD)")"
+          if git fetch --quiet mirror main 2>/dev/null; then
+            if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$TREE" ]; then
+              echo "Django_Forum already has these files."
+              commit="$(git rev-parse FETCH_HEAD)"
+            else
+              commit="$(git commit-tree "$TREE" -p FETCH_HEAD -m "$msg")"
+            fi
+          else
+            commit="$(git commit-tree "$TREE" -m "$msg")"
+          fi
+          git push mirror "$commit:refs/heads/main"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            git push mirror "$commit:refs/tags/$GITHUB_REF_NAME"
+          fi

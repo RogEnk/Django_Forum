@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 
+from . import subscriptions
 from .models import Forum, Post, Topic
 
 
@@ -39,6 +40,8 @@ def create_reply(topic, author, content, ip=None):
     Topic.objects.filter(pk=topic.pk).update(reply_count=F("reply_count") + 1, last_post_at=now)
     Forum.objects.filter(pk=topic.forum_id).update(post_count=F("post_count") + 1, last_post=post)
     User.objects.filter(pk=author.pk).update(post_count=F("post_count") + 1)
+    # Email followers once the reply is saved for good.
+    transaction.on_commit(lambda: subscriptions.notify_reply(post))
     return post
 
 

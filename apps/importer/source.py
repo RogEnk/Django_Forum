@@ -67,7 +67,7 @@ class Source:
             last = rows[-1][key]
 
 
-def connect_mysql(url):
+def connect_mysql(url, connect_timeout=10):
     """Open a PyMySQL connection from a ``mysql://user:pass@host:port/db`` URL."""
     import pymysql
 
@@ -81,4 +81,5 @@ def connect_mysql(url):
         password=unquote(parts.password or ""),
         database=parts.path.lstrip("/"),
         charset="utf8mb4",
+        connect_timeout=connect_timeout,
     )

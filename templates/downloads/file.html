@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load static forum_tags %}
+{% block title %}{{ entry.title }} · Downloads{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'downloads:index' %}">Downloads</a> › <a href="{{ entry.category.get_absolute_url }}">{{ entry.category.name }}</a></p>
+<h1>{{ entry.title }}{% if entry.version %} <span class="muted">{{ entry.version }}</span>{% endif %}{% if entry.is_hidden %} <span class="badge muted">Hidden</span>{% endif %}</h1>
+<p class="muted">
+  By {% if entry.submitter %}<a href="{{ entry.submitter.get_absolute_url }}">{{ entry.submitter.username }}</a>{% else %}{{ entry.submitter_name|default:"(deleted member)" }}{% endif %}
+  · Added {{ entry.created_at|date:"M j, Y" }}{% if entry.updated_at > entry.created_at %} · Updated {{ entry.updated_at|date:"M j, Y" }}{% endif %}
+  · {{ entry.view_count }} view{{ entry.view_count|pluralize }} · {{ entry.download_count }} download{{ entry.download_count|pluralize }}
+</p>
+<div class="download-box">
+  {% for item in downloads %}
+    {% if can_download %}
+    <a class="button primary" href="{% url 'downloads:download' entry.pk item.pk %}" rel="nofollow">Download {{ item.display_name }}</a>{% if item.size %} <span class="muted">{{ item.size|filesizeformat }}</span>{% endif %}
+    {% else %}
+    <span class="muted">{{ item.display_name }}</span>
+    {% endif %}
+    <br>
+  {% empty %}
+  <span class="muted">No files attached.</span>
+  {% endfor %}
+  {% if downloads and not can_download %}
+  <p class="muted">{% if user.is_authenticated %}Your group can't download files here.{% else %}<a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a> to download.{% endif %}</p>
+  {% endif %}
+</div>
+{% if screenshots %}
+<ul class="gallery-grid">
+  {% for shot in screenshots %}<li><a href="{{ shot.upload.url }}" target="_blank" rel="noopener"><img class="gallery-thumb" src="{{ shot.thumb_url }}" alt="Screenshot" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/image-placeholder.svg' %}'"></a></li>{% endfor %}
+</ul>
+{% endif %}
+{% if entry.description %}<div class="post-body">{{ entry.description|clean_html }}</div>{% endif %}
+{% if can_delete %}
+<form method="post" action="{% url 'downloads:delete' entry.pk %}">{% csrf_token %}<button class="button danger" onclick="return confirm('Delete this file?')">Delete file</button></form>
+{% endif %}
+
+<h2>Comments</h2>
+{% for comment in comments %}
+<article class="post compact{% if comment.is_hidden %} hidden-post{% endif %}" id="comment-{{ comment.pk }}">
+  <header>
+    {% if comment.author %}<a href="{{ comment.author.get_absolute_url }}"><strong>{{ comment.author.username }}</strong></a>{% else %}<strong>{{ comment.author_name|default:"Guest" }}</strong>{% endif %}
+    <span class="muted">{{ comment.created_at|date:"M j, Y g:i A" }}</span>
+    {% if is_mod %}
+    <form method="post" action="{% url 'downloads:moderate_comment' comment.pk %}" class="inline">{% csrf_token %} ·
+      <button class="link" name="action" value="{{ comment.is_hidden|yesno:'unhide,hide' }}">{{ comment.is_hidden|yesno:"Unhide,Hide" }}</button> ·
+      <button class="link" name="action" value="delete" onclick="return confirm('Delete this comment?')">Delete</button>
+    </form>
+    {% endif %}
+  </header>
+  <div class="post-body">{{ comment.content|clean_html }}</div>
+</article>
+{% empty %}
+<p class="muted">No comments yet.</p>
+{% endfor %}
+{% if can_comment %}
+<form method="post" class="stacked">{% csrf_token %}{{ form.as_div }}<button class="button primary" type="submit">Add comment</button></form>
+{% elif not user.is_authenticated %}
+<p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a> to comment.</p>
+{% endif %}
+{% endblock %}

@@ -47,6 +47,16 @@ CREATE TABLE ibf_gallery_images (image_id INTEGER, image_category_id INTEGER, im
 CREATE TABLE ibf_gallery_comments (comment_id INTEGER, comment_img_id INTEGER, comment_author_id INTEGER,
     comment_author_name TEXT, comment_text TEXT, comment_post_date INTEGER, comment_approved INTEGER,
     comment_ip_address TEXT);
+CREATE TABLE ibf_downloads_categories (cid INTEGER, cparent INTEGER, cposition INTEGER, cname_furl TEXT);
+CREATE TABLE ibf_downloads_files (file_id INTEGER, file_cat INTEGER, file_name TEXT, file_name_furl TEXT,
+    file_desc TEXT, file_submitter INTEGER, file_submitted INTEGER, file_updated INTEGER,
+    file_downloads INTEGER, file_views INTEGER, file_version TEXT, file_open INTEGER);
+CREATE TABLE ibf_downloads_files_records (record_id INTEGER, record_file_id INTEGER, record_type TEXT,
+    record_location TEXT, record_realname TEXT, record_size INTEGER, record_thumb TEXT,
+    record_backup INTEGER, record_default INTEGER);
+CREATE TABLE ibf_downloads_comments (comment_id INTEGER, comment_fid INTEGER, comment_mid INTEGER,
+    comment_author TEXT, comment_text TEXT, comment_date INTEGER, comment_open INTEGER,
+    comment_ip_address TEXT);
 CREATE TABLE ibf_core_emoticons (id INTEGER, typed TEXT, image TEXT, clickable INTEGER,
     emo_set TEXT, emo_position INTEGER, emo_set_position INTEGER);
 CREATE TABLE ibf_calendar_events (event_id INTEGER, event_member_id INTEGER, event_title TEXT,
@@ -58,6 +68,8 @@ CREATE TABLE ibf_core_reputation_index (id INTEGER, member_id INTEGER, app TEXT,
     type_id INTEGER, reaction INTEGER, rep_date INTEGER, rep_rating INTEGER);
 CREATE TABLE ibf_core_message_posts (msg_id INTEGER, msg_topic_id INTEGER, msg_author_id INTEGER,
     msg_post TEXT, msg_date INTEGER, msg_ip_address TEXT);
+CREATE TABLE ibf_core_follow (follow_id TEXT, follow_app TEXT, follow_area TEXT, follow_rel_id INTEGER,
+    follow_member_id INTEGER, follow_added INTEGER, follow_notify_freq TEXT);
 """
 
 T = 1_600_000_000  # a fixed unix time
@@ -79,6 +91,8 @@ def build(bcrypt_hash):
         "forums_forum_1": "General", "forums_forum_2": "Chit Chat",
         "forums_forum_2_desc": "<p>Talk about anything</p>", "forums_forum_3": "VIP Lounge",
         "gallery_category_1": "Screenshots", "gallery_category_2": "Staff pics",
+        "downloads_category_1": "Mods", "downloads_category_1_desc": "<p>Game mods</p>",
+        "downloads_category_2": "Staff tools",
     }.items():
         insert(db, "core_sys_lang_words", lang_id=1, word_key=key, word_default=text, word_custom="")
     # A second language's words must be ignored.
@@ -177,6 +191,31 @@ def build(bcrypt_hash):
                image_medium_file_name="", image_date=T + image_id, image_views=7, image_approved=1)
     insert(db, "gallery_comments", comment_id=900, comment_img_id=40, comment_author_id=1, comment_author_name="Ada",
            comment_text="<p>Nice shot</p>", comment_post_date=T + 500, comment_approved=1, comment_ip_address="1.2.3.4")
+    insert(db, "downloads_categories", cid=1, cparent=0, cposition=1, cname_furl="mods")
+    insert(db, "downloads_categories", cid=2, cparent=0, cposition=2, cname_furl="staff-tools")
+    insert(db, "core_permission_index", app="downloads", perm_type="category", perm_type_id=1,
+           perm_view="*", perm_2="*", perm_3=",3,", perm_4=",3,4,", perm_5=",3,", perm_6="")
+    insert(db, "core_permission_index", app="downloads", perm_type="category", perm_type_id=2,
+           perm_view=",4,", perm_2=",4,", perm_3=",4,", perm_4=",4,", perm_5=",4,", perm_6="")
+    insert(db, "downloads_files", file_id=30, file_cat=1, file_name="Skin pack", file_name_furl="skin-pack",
+           file_desc="<p>Lots of skins</p>", file_submitter=2, file_submitted=T, file_updated=T + 100,
+           file_downloads=12, file_views=40, file_version="1.2", file_open=1)
+    insert(db, "downloads_files", file_id=31, file_cat=1, file_name="Pending", file_name_furl="pending",
+           file_desc="", file_submitter=2, file_submitted=T, file_updated=T, file_downloads=0, file_views=0,
+           file_version="", file_open=0)
+    for rid, fid, kind, loc, real, backup in [
+        (500, 30, "upload", "monthly_2020_02/skins.zip.abc", "skins.zip", 0),
+        (501, 30, "upload", "monthly_2019_01/skins-old.zip.abc", "skins-old.zip", 1),
+        (502, 30, "ssupload", "monthly_2020_02/shot.png", "shot.png", 0),
+        (503, 30, "link", "https://mirror.example.com/skins.zip", "", 0),
+        (504, 31, "upload", "monthly_2020_02/pending.zip", "pending.zip", 0),
+    ]:
+        insert(db, "downloads_files_records", record_id=rid, record_file_id=fid, record_type=kind,
+               record_location=loc, record_realname=real, record_size=2048,
+               record_thumb="monthly_2020_02/shot.thumb.png" if kind == "ssupload" else "",
+               record_backup=backup, record_default=1)
+    insert(db, "downloads_comments", comment_id=800, comment_fid=30, comment_mid=1, comment_author="Ada",
+           comment_text="<p>Thanks!</p>", comment_date=T + 200, comment_open=1, comment_ip_address="1.2.3.4")
     insert(db, "cms_pages", page_id=1, page_seo_name="index.html", page_title="Welcome",
            page_content='{block="who_online"}<h2>Welcome to the Home!</h2><p>Since 2006.</p>', page_default=1)
     insert(db, "calendar_events", event_id=7, event_member_id=2, event_title="Game night",
@@ -211,5 +250,14 @@ def build(bcrypt_hash):
     for i, (member, pid, reaction) in enumerate(given, 1):
         insert(db, "core_reputation_index", id=i, member_id=member, app="forums", type="pid", type_id=pid,
                reaction=reaction, rep_date=T + i, rep_rating=1)
+    # (app, area, topic, member, frequency): only forum topic follows that
+    # still email someone are kept; 99 isn't a topic and 77 isn't a member.
+    follows = [("forums", "topic", 10, 2, "immediate"), ("forums", "topic", 11, 2, "weekly"),
+               ("forums", "topic", 10, 1, "daily"), ("forums", "topic", 10, 3, "none"),
+               ("forums", "forum", 2, 1, "immediate"), ("core", "member", 2, 1, "immediate"),
+               ("forums", "topic", 99, 1, "daily"), ("forums", "topic", 10, 77, "daily")]
+    for i, (app, area, rel, member, freq) in enumerate(follows, 1):
+        insert(db, "core_follow", follow_id=f"f{i}", follow_app=app, follow_area=area, follow_rel_id=rel,
+               follow_member_id=member, follow_added=T + i, follow_notify_freq=freq)
     db.commit()
     return Source(db, prefix="ibf_", placeholder="?")

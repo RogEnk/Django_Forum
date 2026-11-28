@@ -11,14 +11,17 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from apps.addons.models import Addon
 from apps.chat.models import Emoticon
 from apps.gallery.permissions import visible_images
 from apps.pages import motd
 from apps.pages.models import MotdQuote, SidebarBlock
 
-from . import permissions, reactions, services
+from django.views.decorators.csrf import csrf_exempt
+
+from . import permissions, reactions, services, subscriptions
 from .forms import PostForm, TopicForm
-from .models import Attachment, Forum, Post, Reaction, Topic
+from .models import Attachment, Forum, Post, Reaction, Topic, TopicSubscription
 
 TOPICS_PER_PAGE = 30
 POSTS_PER_PAGE = 20
@@ -66,7 +69,8 @@ def index(request):
             "member_count": User.objects.filter(is_active=True).count(),
             "newest_member": User.objects.filter(is_active=True).order_by("-date_joined").first(),
             "online": online,
-            "latest_images": visible_images(request.user).order_by("-created_at")[:4],
+            "latest_images": (visible_images(request.user).order_by("-created_at")[:4]
+                              if Addon.enabled(Addon.GALLERY) else []),
             "emoticons": [e.as_dict() for e in Emoticon.objects.all()],
             "sidebar_blocks": sidebar_blocks(request.user),
         },
@@ -122,6 +126,11 @@ def topic_detail(request, pk, slug=None, page_number=None):
     for post in page:
         post.can_edit = services.can_edit(request.user, post)
     reactions.annotate(page, request.user)
+    subscription = None
+    if request.user.is_authenticated:
+        subscription = TopicSubscription.objects.filter(user=request.user, topic=topic).first()
+        if subscription:
+            subscriptions.mark_seen(request.user, topic)
     return render(
         request,
         "forums/topic.html",
@@ -129,6 +138,8 @@ def topic_detail(request, pk, slug=None, page_number=None):
             "topic": topic,
             "page": page,
             "can_reply": can_reply(request.user, topic),
+            "subscription": subscription,
+            "follow_choices": TopicSubscription.FREQUENCIES,
             "form": PostForm(),
             "is_mod": is_mod,
             "move_targets": Forum.objects.filter(is_category=False).exclude(pk=topic.forum_id)
@@ -148,11 +159,80 @@ def react(request, pk):
     if not reactions.can_react(request.user, post):
         raise PermissionDenied
     reaction = get_object_or_404(Reaction, pk=request.POST.get("reaction") or 0, is_active=True)
-    reactions.toggle(post, request.user, reaction)
+    if reactions.toggle(post, request.user, reaction):
+        reactions.notify_author(post, request.user, reaction)
     if request.headers.get("X-Requested-With") == "fetch":
         reactions.annotate([post], request.user)
         return render(request, "forums/_reactions.html", {"post": post})
     return redirect(post.get_absolute_url())
+
+
+@login_required
+def follow_topic(request, pk):
+    """Follow a topic, change how often its replies are emailed, or unfollow it."""
+    if request.method != "POST":
+        raise PermissionDenied
+    topic = get_object_or_404(Topic.objects.select_related("forum"), pk=pk, is_hidden=False)
+    if not permissions.can(request.user, "read", topic.forum):
+        raise Http404
+    frequency = request.POST.get("frequency", "")
+    if request.POST.get("action") == "unfollow":
+        subscriptions.unfollow(request.user, topic)
+        messages.success(request, "You've stopped following this topic.")
+    elif frequency in dict(TopicSubscription.FREQUENCIES):
+        subscriptions.follow(request.user, topic, frequency)
+        label = dict(TopicSubscription.FREQUENCIES)[frequency].lower()
+        if not request.user.email:
+            messages.warning(request, "You're following this topic, but your profile has no email address to send replies to.")
+        else:
+            messages.success(request, "You're following this topic. New replies will be emailed to you right away."
+                             if frequency == TopicSubscription.IMMEDIATE
+                             else f"You're following this topic. New replies will come in your {label}.")
+    next_url = request.POST.get("next")
+    if next_url == "followed":
+        return redirect("forums:followed")
+    return redirect(topic)
+
+
+@login_required
+def followed_topics(request):
+    if request.method == "POST" and request.POST.get("action") == "unfollow_all":
+        TopicSubscription.objects.filter(user=request.user).delete()
+        messages.success(request, "You've stopped following all topics.")
+        return redirect("forums:followed")
+    subs = (
+        TopicSubscription.objects.filter(user=request.user)
+        .select_related("topic__forum")
+        .order_by("-topic__last_post_at")
+    )
+    page = Paginator(subs, TOPICS_PER_PAGE).get_page(request.GET.get("page"))
+    return render(request, "forums/followed.html", {
+        "page": page,
+        "follow_choices": TopicSubscription.FREQUENCIES,
+    })
+
+
+@csrf_exempt  # the signed link is the proof; mail apps' one-click unsubscribe POSTs without a CSRF token
+def unsubscribe(request, token):
+    """Unfollow from an email link, without signing in."""
+    found = subscriptions.read_token(token)
+    if found is None:
+        raise Http404
+    kind, target = found
+    done = False
+    if request.method == "POST":
+        if kind == "topic" and target is not None:
+            target.delete()
+        elif kind == "all" and target is not None:
+            TopicSubscription.objects.filter(user=target).delete()
+        done = True
+    elif target is None:
+        done = True  # already unfollowed
+    return render(request, "forums/unsubscribe.html", {
+        "kind": kind,
+        "subscription": target if kind == "topic" else None,
+        "done": done,
+    })
 
 
 def can_reply(user, topic):

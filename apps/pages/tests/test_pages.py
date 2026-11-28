@@ -131,3 +131,50 @@ class SidebarBlockTests(TestCase):
         staff.user_permissions.set(Permission.objects.filter(codename__endswith="sidebarblock"))
         self.client.force_login(staff)
         self.assertEqual(self.client.get("/admin/pages/sidebarblock/add/").status_code, 403)
+
+
+class FaviconTests(TestCase):
+    def test_default_icon_without_upload(self):
+        self.assertContains(self.client.get("/"), 'href="/static/img/favicon.svg"')
+        self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon.svg",
+                             fetch_redirect_response=False)
+
+    def test_uploaded_icon_used_and_only_one_active(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from apps.pages.models import Favicon
+
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            first = Favicon.objects.create(icon=SimpleUploadedFile("old.png", b"x"))
+            second = Favicon.objects.create(icon=SimpleUploadedFile("site.ico", b"x"))
+            first.refresh_from_db()
+            self.assertFalse(first.is_active)
+            html = self.client.get("/").content.decode()
+            self.assertIn(f'href="{second.url}" type="image/x-icon"', html)
+            self.assertIn("/media/favicons/site", html)
+            self.assertNotIn("img/favicon.svg", html)
+            self.assertRedirects(self.client.get("/favicon.ico"), second.url,
+                                 fetch_redirect_response=False)
+
+    def test_admin_upload_rejects_other_files(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from apps.pages.models import Favicon
+
+        admin = User.objects.create_superuser("boss", "b@x.com", "pw")
+        self.client.force_login(admin)
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            response = self.client.post("/admin/pages/favicon/add/", {
+                "icon": SimpleUploadedFile("evil.html", b"<script>"), "is_active": "on",
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(Favicon.objects.exists())
+            self.client.post("/admin/pages/favicon/add/", {
+                "icon": SimpleUploadedFile("site.ico", b"x"), "is_active": "on",
+            })
+            self.assertTrue(Favicon.objects.get().icon.name.startswith("favicons/site"))
+            self.assertContains(self.client.get("/admin/pages/favicon/"), 'width="32"')

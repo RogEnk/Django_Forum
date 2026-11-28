@@ -1,9 +1,19 @@
 """Reactions on posts: who gave which, summarised for the topic page."""
+import logging
 from collections import defaultdict
 
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from .consumers import user_group
 from .models import PostReaction, Reaction
 
 NAMES_SHOWN = 12  # names listed when hovering a reaction
+MISSED_SHOWN = 4  # missed reactions popped up on the next visit
+
+log = logging.getLogger(__name__)
 
 
 def can_react(user, post):
@@ -48,7 +58,61 @@ def toggle(post, user, reaction):
         return None
     if current:
         current.reaction = reaction
-        current.save(update_fields=["reaction"])
+        current.created_at = timezone.now()  # a changed reaction counts as new for pop-ups
+        current.save(update_fields=["reaction", "created_at"])
     else:
         PostReaction.objects.create(post=post, user=user, reaction=reaction)
     return reaction
+
+
+def as_notification(post, user, reaction):
+    return {
+        "type": "reaction",
+        "username": user.username,
+        "reaction": reaction.name,
+        "image": reaction.image_url,
+        "topic": post.topic.title,
+        "url": post.get_absolute_url(),
+    }
+
+
+def mark_seen(user_id):
+    get_user_model().objects.filter(pk=user_id).update(reactions_seen_at=timezone.now())
+
+
+def missed(user):
+    """Reactions to ``user``'s posts since their last pop-up, newest last; marks them seen.
+
+    Returns (notifications, how many more there were).
+    """
+    now = timezone.now()
+    since = user.reactions_seen_at
+    get_user_model().objects.filter(pk=user.pk).update(reactions_seen_at=now)
+    user.reactions_seen_at = now
+    if since is None:  # first visit since this feature: don't replay old reactions
+        return [], 0
+    rows = (
+        PostReaction.objects.filter(post__author=user, created_at__gt=since, created_at__lte=now)
+        .exclude(user=user)
+        .select_related("user", "reaction", "post__topic")
+        .order_by("-created_at")
+    )
+    total = rows.count()
+    shown = [as_notification(r.post, r.user, r.reaction) for r in rows[:MISSED_SHOWN]]
+    return shown[::-1], max(total - MISSED_SHOWN, 0)
+
+
+def notify_author(post, user, reaction):
+    """Pop up "user reacted" on every page the post's author has open. Best effort."""
+    if not post.author_id or post.author_id == user.pk:
+        return
+    layer = get_channel_layer()
+    if layer is None:
+        return
+    notification = as_notification(post, user, reaction)
+    try:
+        async_to_sync(layer.group_send)(
+            user_group(post.author_id), {"type": "notify", "notification": notification}
+        )
+    except Exception:  # a pop-up is never worth failing the reaction over
+        log.warning("Could not send reaction notification", exc_info=True)

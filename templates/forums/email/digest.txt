@@ -1,0 +1,21 @@
+{% autoescape off %}Hi {{ user.username }},
+
+Here's what's new in the topics you follow{% if frequency == "daily" %} since yesterday's digest{% else %} since last week's digest{% endif %}.
+{% for item in items %}
+------------------------------------------------------------
+{{ item.topic.title }}
+{{ item.count }} new repl{{ item.count|pluralize:"y,ies" }} in {{ item.topic.forum.name }}
+------------------------------------------------------------
+{% for post in item.posts %}
+{{ post.author_name|default:"Someone" }}, {{ post.created_at|date:"D j M, g:i A" }}:
+{{ post.excerpt }}
+{% endfor %}{% if item.more %}
+...and {{ item.more }} more.
+{% endif %}
+Read from the first new reply: {{ item.url }}
+Stop following this topic: {{ item.unsubscribe_url }}
+{% endfor %}
+------------------------------------------------------------
+Change how you follow topics: {{ manage_url }}
+Unfollow every topic (no more topic emails): {{ unsubscribe_url }}
+{% endautoescape %}

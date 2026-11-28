@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Downloads{% endblock %}
+{% block content %}
+<h1>Downloads</h1>
+<ul class="forum-list">
+  {% for category in categories %}
+  <li><a href="{{ category.get_absolute_url }}"><strong>{{ category.name }}</strong></a> <span class="muted">{{ category.file_count }} file{{ category.file_count|pluralize }} · {{ category.downloads }} download{{ category.downloads|pluralize }}</span></li>
+  {% empty %}
+  <li class="muted">No download categories yet.</li>
+  {% endfor %}
+</ul>
+{% if recent %}
+<h2>Recently updated</h2>
+{% include "downloads/_list.html" with files=recent show_category=True %}
+{% endif %}
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Attachment, Forum, ForumPermission, Post, Reaction, Topic
+from .models import Attachment, Forum, ForumPermission, Post, Reaction, Topic, TopicSubscription
 
 
 class ForumPermissionInline(admin.TabularInline):
@@ -53,3 +53,11 @@ class ReactionAdmin(admin.ModelAdmin):
         from django.utils.html import format_html
 
         return format_html('<img src="{}" alt="" width="24" height="24">', obj.image_url)
+
+
+@admin.register(TopicSubscription)
+class TopicSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("user", "topic", "frequency", "created_at", "last_sent_at")
+    list_filter = ("frequency",)
+    search_fields = ("user__username", "topic__title")
+    raw_id_fields = ("user", "topic")

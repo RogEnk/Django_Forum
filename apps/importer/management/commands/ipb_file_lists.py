@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.importer.importer import Importer
+from apps.importer.importer import ADDONS, Importer
 
 
 class Command(BaseCommand):
@@ -15,6 +15,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--uploads", required=True, help="Path to IPB's uploads folder")
+        parser.add_argument(
+            "--addon-files", nargs="*", choices=ADDONS, default=None, metavar="ADDON",
+            help="Add-ons whose files count as used (default: all)",
+        )
         group = parser.add_mutually_exclusive_group(required=True)
         group.add_argument("--used", action="store_true", help="Files the site uses")
         group.add_argument("--unused", action="store_true", help="Every other file in the folder")
@@ -23,7 +27,11 @@ class Command(BaseCommand):
         uploads = Path(options["uploads"])
         if not uploads.is_dir():
             raise CommandError(f"Uploads folder not found: {uploads}")
-        used = Importer(None, log=lambda *_: None).referenced_files()
+        importer = Importer(None, log=lambda *_: None, addon_files=options["addon_files"])
+        used = importer.referenced_files()
+        if "downloads" in importer.addon_files:
+            # Downloads screenshots are often kept in the uploads folder.
+            used |= importer.referenced_download_files()
         if options["used"]:
             for rel in sorted(used):
                 if (uploads / rel).is_file():

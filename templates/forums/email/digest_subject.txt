@@ -1,0 +1,1 @@
+{% autoescape off %}[{{ SITE_NAME|default:"Forum" }}] {{ frequency|capfirst }} digest: {{ reply_count }} new repl{{ reply_count|pluralize:"y,ies" }} in topics you follow{% endautoescape %}

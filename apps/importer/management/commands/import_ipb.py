@@ -1,7 +1,12 @@
+import argparse
+import traceback
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
-from apps.importer.importer import STEPS, Importer
+from apps.addons.models import Addon, ImportRun
+from apps.importer.importer import ADDONS, STEPS, Importer
 from apps.importer.source import Source, connect_mysql
 
 
@@ -21,6 +26,11 @@ class Command(BaseCommand):
             "--uploads", help="Path to IPB's uploads folder; its files are copied into media/ipb/"
         )
         parser.add_argument(
+            "--downloads",
+            help="Path to IPB's downloads folder (Downloads add-on); its files are copied into "
+                 "media/ipb-downloads/. Screenshots are also looked for in --uploads.",
+        )
+        parser.add_argument(
             "--old-url", action="append", default=[],
             help="The old forum's address, e.g. https://forum.example.com. Links to it in "
                  "posts become links on this site. Can be given more than once.",
@@ -28,9 +38,61 @@ class Command(BaseCommand):
         parser.add_argument(
             "--only", nargs="+", choices=STEPS, help="Run only these steps (default: all)"
         )
+        parser.add_argument(
+            "--addons", nargs="*", choices=ADDONS, default=None, metavar="ADDON",
+            help=f"IPB add-on apps to import: {' '.join(ADDONS)} (default: all; an add-on "
+                 "whose tables aren't in the dump is skipped anyway). Give none to skip all.",
+        )
+        parser.add_argument(
+            "--addon-files", nargs="*", choices=ADDONS, default=None, metavar="ADDON",
+            help="Add-ons whose files the files step copies (default: the same as --addons). "
+                 "Give none to copy only forum files.",
+        )
+        parser.add_argument(
+            "--skip-forum-files", action="store_true",
+            help="With the files step: copy only the add-ons' files, not the forum's own.",
+        )
+        parser.add_argument("--run-id", type=int, help=argparse.SUPPRESS)
         parser.add_argument("--batch-size", type=int, default=2000)
 
     def handle(self, *args, **options):
+        run_id = options["run_id"]
+        if not run_id:
+            return self.import_ipb(options)
+        # Started from the admin: record how it went.
+        status = ImportRun.DONE
+        try:
+            self.import_ipb(options)
+        except BaseException as exc:  # noqa: BLE001
+            status = ImportRun.FAILED
+            self.stdout.write(self.style.ERROR(f"\nThe import stopped: {exc}"))
+            if not isinstance(exc, CommandError):
+                self.stdout.write("".join(traceback.format_exception(exc)))
+        else:
+            self.stdout.write(self.style.SUCCESS("\nDone."))
+        self.stdout.flush()
+        run = ImportRun.objects.get(pk=run_id)
+        run.log = run.current_log()
+        run.status = status
+        run.finished_at = timezone.now()
+        run.save(update_fields=["status", "finished_at", "log"])
+
+    def addon_choices(self, options):
+        """Add-ons to import and to copy files for: the command line, narrowed by the admin settings."""
+        addons = set(ADDONS if options["addons"] is None else options["addons"])
+        files = set(addons) if options["addon_files"] is None else set(options["addon_files"]) & addons
+        for key, _ in Addon.KEYS:
+            addon = Addon.get(key)
+            if key in addons and not addon.migrate:
+                addons.discard(key)
+                self.stdout.write(f"{addon}: not importing (\"Import from IPB\" is off under Optional sections in the admin)")
+            if key in files and (key not in addons or addon.in_place):
+                files.discard(key)
+                if key in addons:
+                    self.stdout.write(f"{addon}: files stay in IPB's folder (set under Optional sections in the admin)")
+        return addons, files
+
+    def import_ipb(self, options):
         if not options["url"]:
             raise CommandError("Set IPB_DATABASE_URL or pass --url.")
         try:
@@ -43,12 +105,17 @@ class Command(BaseCommand):
             raise CommandError(
                 f"No {options['prefix']}core_members table found. Is --prefix right?"
             )
+        addons, addon_files = self.addon_choices(options)
         importer = Importer(
             source,
-            log=self.stdout.write,
+            log=self.log,
             batch_size=options["batch_size"],
             old_urls=options["old_url"],
             uploads_dir=options["uploads"],
+            addons=addons,
+            addon_files=addon_files,
+            downloads_dir=options["downloads"],
+            forum_files=not options["skip_forum_files"],
         )
         importer.run(options["only"] or STEPS)
 
@@ -60,3 +127,7 @@ class Command(BaseCommand):
             "Differences are expected for moved-topic links and posts in deleted topics."
         )
         connection.close()
+
+    def log(self, line):
+        self.stdout.write(line)
+        self.stdout.flush()

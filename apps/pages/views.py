@@ -1,9 +1,10 @@
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 
 from . import motd
-from .models import Page
+from .models import Favicon, Page
 
 
 def home(request):
@@ -30,3 +31,9 @@ def motd_another(request):
     if quote is None:
         return HttpResponse(status=204)
     return render(request, "pages/_motd.html", {"quote": quote, "can_refresh": True})
+
+
+def favicon(request):
+    """/favicon.ico, which browsers ask for on their own: send them to the chosen icon."""
+    icon = Favicon.objects.filter(is_active=True).first()
+    return redirect(icon.url if icon else static("img/favicon.svg"))

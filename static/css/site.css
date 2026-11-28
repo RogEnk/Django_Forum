@@ -266,6 +266,13 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .gallery-large { max-width: 100%; max-height: 80vh; }
 .gallery-full a[data-viewer] { cursor: zoom-in; }
 
+/* Downloads */
+.download-list { list-style: none; padding: 0; }
+.download-list li { display: flex; gap: 12px; align-items: center; background: var(--box); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px; margin-bottom: 8px; }
+.download-thumb { flex: none; width: 96px; }
+.download-thumb img { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--line); display: block; }
+.download-box { background: var(--box); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; margin-bottom: 12px; line-height: 2.4; }
+
 /* Full-screen image viewer (static/js/gallery.js). Always dark, whatever the theme. */
 .viewer-open, .viewer-open body { overflow: hidden; }
 .viewer { position: fixed; inset: 0; z-index: 1000; background: #0a0c10; color: #fff; }
@@ -354,3 +361,40 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .react-choices button.mine { background: var(--accent); }
 .react-choices img, .reaction-count img { max-width: none; flex: none; }
 
+
+/* Sign-up bot trap: people never see this field. */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Live pop-up notifications, bottom of the screen */
+.toast-stack {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000;
+  display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px));
+}
+.toast {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--box); color: var(--text); text-decoration: none;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); font-size: 14px;
+  animation: toast-in 0.2s ease-out;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.toast:hover { background: var(--box-alt); }
+.toast img { flex: none; }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-close {
+  flex: none; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1;
+  cursor: pointer; padding: 0 2px;
+}
+.toast-close:hover { color: var(--text); }
+.toast.leaving { opacity: 0; transform: translateY(8px); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
+
+/* Following topics */
+.topic-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.follow-form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.follow-form select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--input-bg); color: var(--text); }
+.row-follow { flex-shrink: 0; }
+.row:has(> .row-follow) { flex-wrap: wrap; }
+.row:has(> .row-follow) .row-main { min-width: 220px; }
+.unfollow-all { margin-top: 12px; text-align: right; }

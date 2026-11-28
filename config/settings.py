@@ -4,7 +4,9 @@ All deployment-specific values come from environment variables (or a .env
 file in the project root). See .env.example for the full list.
 """
 
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import environ
@@ -47,7 +49,9 @@ INSTALLED_APPS = [
     "apps.importer",
     "apps.pages",
     "apps.gallery",
+    "apps.downloads",
     "apps.events",
+    "apps.addons",
 ]
 
 MIDDLEWARE = [
@@ -58,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.accounts.middleware.LastActivityMiddleware",
+    "apps.addons.middleware.AddonMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -76,6 +81,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.pages.context_processors.nav_pages",
                 "apps.messaging.context_processors.unread_messages",
+                "apps.forums.context_processors.missed_reactions",
             ],
         },
     },
@@ -92,6 +98,12 @@ DATABASES = {
 # The old IPB MySQL database, read by `manage.py import_ipb`. The importer
 # connects with PyMySQL directly, so this is not a Django database alias.
 IPB_DATABASE_URL = env("IPB_DATABASE_URL", default="")
+# IPB's uploads and downloads folders as the forum sees them, for imports
+# started from the admin (compose.prod.yaml mounts them here).
+IPB_UPLOADS_DIR = env("IPB_UPLOADS_DIR", default="")
+IPB_DOWNLOADS_DIR = env("IPB_DOWNLOADS_DIR", default="")
+# Where imports started from the admin write their progress.
+IMPORT_LOG_DIR = env("IMPORT_LOG_DIR", default=os.path.join(tempfile.gettempdir(), "forum-imports"))
 
 # Realtime chatbox: Redis channel layer when available, in-memory otherwise.
 REDIS_URL = env("REDIS_URL")
@@ -99,7 +111,10 @@ if REDIS_URL:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [REDIS_URL]},
+            # redis-py 8 gives up on a read after 5 seconds by default, but
+            # channels_redis waits up to 5 seconds for each new message, so idle
+            # WebSockets (chatbox, pop-ups) kept dropping. Allow longer reads.
+            "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 30}]},
         }
     }
 else:
@@ -161,6 +176,34 @@ LOGOUT_REDIRECT_URL = "forums:index"
 vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="forums@localhost")
 SITE_NAME = env("SITE_NAME", default="Forums")
+# Don't let a mail server that stops answering hang a page (seconds).
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
+# The site's address for links in emails sent outside a page request, such as
+# digests, e.g. https://example.com. Defaults to the first CSRF_TRUSTED_ORIGINS.
+SITE_URL = env("SITE_URL", default=(CSRF_TRUSTED_ORIGINS or ["http://localhost:8000"])[0]).rstrip("/")
+
+# Topic follow emails (apps/forums/subscriptions.py): "all" members, only
+# "staff" (for testing on a copy of a live forum), or "off".
+TOPIC_EMAILS = env("TOPIC_EMAILS", default="all").strip().lower()
+# Daily digests go out at this hour (site TIME_ZONE); weekly ones at the same
+# hour on this weekday (0 = Monday ... 6 = Sunday). Needs the hourly digest job
+# (scripts/send-digests.sh, see docs/DEPLOY.md).
+DIGEST_HOUR = env.int("DIGEST_HOUR", default=7)
+DIGEST_WEEKDAY = env.int("DIGEST_WEEKDAY", default=0)
+
+# Sign-up spam checks (apps/accounts/spam.py). Each can be turned off.
+# New accounts stay inactive until the emailed confirmation link is clicked.
+REGISTRATION_EMAIL_CONFIRM = env.bool("REGISTRATION_EMAIL_CONFIRM", default=True)
+# Look up the sign-up's IP and (hashed) email at stopforumspam.com.
+STOPFORUMSPAM = env.bool("STOPFORUMSPAM", default=True)
+STOPFORUMSPAM_MIN_CONFIDENCE = env.float("STOPFORUMSPAM_MIN_CONFIDENCE", default=25.0)
+STOPFORUMSPAM_TIMEOUT = env.float("STOPFORUMSPAM_TIMEOUT", default=4.0)
+# Refuse throwaway mail services (apps/accounts/data/disposable_domains.txt),
+# plus any domains listed here, e.g. BLOCKED_EMAIL_DOMAINS=spam.example,junk.example
+BLOCK_DISPOSABLE_EMAIL = env.bool("BLOCK_DISPOSABLE_EMAIL", default=True)
+BLOCKED_EMAIL_DOMAINS = env.list("BLOCKED_EMAIL_DOMAINS", default=[])
+# Bots fill in forms instantly; people take longer than this.
+REGISTRATION_MIN_SECONDS = env.int("REGISTRATION_MIN_SECONDS", default=4)
 # Optional header logo: a full URL, or a path under MEDIA_URL such as "site/logo.png".
 SITE_LOGO = env("SITE_LOGO", default="")
 

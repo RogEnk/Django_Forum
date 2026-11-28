@@ -19,7 +19,16 @@ services:
       # serve it at the site root.
       URL_PREFIX: ${URL_PREFIX-forums}
       MEDIA_ROOT: /app/media
+      # For imports started from the admin (Optional sections).
+      IPB_UPLOADS_DIR: /ipb-uploads
+      IPB_DOWNLOADS_DIR: /ipb-downloads
       DEBUG: "False"
+    extra_hosts:
+      # Rootless podman gives the container the server's own IP, so a mail
+      # server on this same machine can't be reached at its public address.
+      # Set MAIL_HOST in .env to the host name in EMAIL_URL to send it to the
+      # server itself (the name still matches the mail certificate).
+      - "${MAIL_HOST:-mail-host.invalid}:host-gateway"
     command: ["daphne", "--proxy-headers", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
     ports:
       # Only reachable from the server itself; Apache proxies to it.
@@ -28,6 +37,7 @@ services:
       # Uploaded files live on the host so Apache can serve them directly.
       - ./data/media:/app/media
       - ./ipb-uploads:/ipb-uploads:ro
+      - ./ipb-downloads:/ipb-downloads:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
       interval: 30s
