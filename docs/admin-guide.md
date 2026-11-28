@@ -181,6 +181,8 @@ Server-wide settings are read from `.env` next to `compose.prod.yaml` (see
 | --- | --- |
 | `SITE_NAME` | The site's name, shown when there's no banner or logo |
 | `SITE_LOGO` | A header logo under `data/media/`, used when there's no banner |
+| `SHOW_POWERED_BY` | `false` hides the "Powered by Djangora" credit and Docs link in the footer (shown by default) |
+| `APP_VERSION` | The version in that credit and next to the admin header. Normally left unset: `scripts/update.sh` reads it from the latest git tag |
 | `URL_PREFIX` | The path the forum lives under (`forums`), or empty for the site root |
 | `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` | The site's addresses |
 | `TIME_ZONE` | Times shown on the site and when digests go out |

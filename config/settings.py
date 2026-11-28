@@ -207,6 +207,17 @@ REGISTRATION_MIN_SECONDS = env.int("REGISTRATION_MIN_SECONDS", default=4)
 # Optional header logo: a full URL, or a path under MEDIA_URL such as "site/logo.png".
 SITE_LOGO = env("SITE_LOGO", default="")
 
+# The "Powered by Djangora" credit in the site footer. The version comes from
+# APP_VERSION, else from the .version file that scripts/update.sh writes from
+# the latest git tag (e.g. v1.5); with neither, no version is shown.
+SHOW_POWERED_BY = env.bool("SHOW_POWERED_BY", default=True)
+APP_VERSION = env("APP_VERSION", default="")
+if not APP_VERSION:
+    try:
+        APP_VERSION = (BASE_DIR / ".version").read_text().strip()[:40]
+    except OSError:
+        pass
+
 # Production hardening. Caddy terminates HTTPS and forwards X-Forwarded-Proto.
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

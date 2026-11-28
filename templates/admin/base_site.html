@@ -21,7 +21,7 @@
 {% block bodyclass %}{{ block.super }} admin-themed admin-theme-{{ THEME|default:"classic" }}{% endblock %}
 
 {% block branding %}
-<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a></div>
+<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a>{% if APP_VERSION %} <span class="admin-version" title="Running version">{{ APP_VERSION }}</span>{% endif %}</div>
 {% endblock %}
 
 {% block userlinks %}

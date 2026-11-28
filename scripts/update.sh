@@ -38,6 +38,9 @@ else
 fi
 
 say "Building the new version (the forum stays up meanwhile)"
+# The version shown in the footer credit, e.g. v1.5 (or v1.5-3-gabc1234 a few
+# commits after that tag). Not tracked by git.
+git describe --tags --always > .version 2>/dev/null || rm -f .version
 $COMPOSE build web || fail "the build failed (see the messages above). The old version is still running."
 
 say "Restarting the forum"

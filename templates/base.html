@@ -89,6 +89,11 @@
         <button type="submit" class="button small">Apply</button>
       </form>
     </div>
+    {% if SHOW_POWERED_BY %}<div class="wrap powered-by">
+      Powered by <a href="https://github.com/RogEnk/Djangora" rel="noopener">Djangora{% if APP_VERSION %} {{ APP_VERSION }}{% endif %}</a>
+      <span class="muted">·</span>
+      <a href="https://github.com/RogEnk/Djangora/tree/main/docs" rel="noopener">Docs</a>
+    </div>{% endif %}
   </footer>
   <script src="{% static 'js/embeds.js' %}" defer></script>
   {% if user.is_authenticated %}{{ missed_reactions|json_script:"missed-reactions" }}

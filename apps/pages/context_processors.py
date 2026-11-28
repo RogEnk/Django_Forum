@@ -18,6 +18,8 @@ def nav_pages(request):
         "site_banner": lambda: Banner.objects.filter(is_active=True).first(),
         "site_favicon": lambda: Favicon.objects.filter(is_active=True).first(),
         "addons": Addons(),
+        "SHOW_POWERED_BY": settings.SHOW_POWERED_BY,
+        "APP_VERSION": settings.APP_VERSION,
     }
 
 

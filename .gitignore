@@ -12,3 +12,4 @@ ipb-downloads/
 *.sql.gz
 backups/
 /data/
+/.version
