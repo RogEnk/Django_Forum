@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load forum_tags media_tags %}
+{% load forum_tags media_tags static %}
 {% block title %}{{ convo.title }}{% endblock %}
 {% block content %}
 <p class="crumbs"><a href="{% url 'messaging:inbox' %}">Messages</a></p>
@@ -8,6 +8,25 @@
   <form method="post" action="{% url 'messaging:leave' convo.pk %}">{% csrf_token %}<button class="button" type="submit">Leave conversation</button></form>
 </div>
 <p class="muted">With {% for other in others %}<a href="{{ other.get_absolute_url }}">{{ other.username }}</a>{% if not forloop.last %}, {% endif %}{% empty %}nobody else{% endfor %}</p>
+{% if add_form %}
+<details class="add-members"{% if add_form.errors %} open{% endif %}>
+  <summary class="button small">Add members</summary>
+  <form method="post" class="stacked">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_members">
+    <div>
+      <label for="{{ add_form.members.id_for_label }}">{{ add_form.members.label }}</label>
+      {{ add_form.members.errors }}{{ add_form.members }}
+      <span class="helptext">{{ add_form.members.help_text }}</span>
+    </div>
+    <div class="check">
+      <label>{{ add_form.show_earlier }} {{ add_form.show_earlier.label }}</label>
+      <span class="helptext">{{ add_form.show_earlier.help_text }}</span>
+    </div>
+    <button type="submit" class="button primary small">Add</button>
+  </form>
+</details>
+{% endif %}
 {% include "forums/_pagination.html" %}
 {% for message in page %}
 <article class="post" id="message-{{ message.pk }}">
@@ -34,4 +53,4 @@
   </form>
 </section>
 {% endblock %}
-{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}{% if add_form %}<script src="{% static 'js/member-lookup.js' %}"></script>{% endif %}{% endblock %}

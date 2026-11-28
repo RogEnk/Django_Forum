@@ -59,7 +59,7 @@
       text.append(excerpt);
     }
     toast.append(icon, text, closeButton(toast));
-    place(toast, !note.missed); // a live one stays until dismissed: it stands in for the email
+    place(toast, true); // stays until dismissed or tapped: it may stand in for the email
   }
 
   function show(note) {

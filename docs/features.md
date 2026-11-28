@@ -96,12 +96,21 @@ unfollow.
 Conversations between two or more members, with an unread count in the
 header. Members can leave a conversation; a new reply brings them back.
 
+When writing a new message or adding members, member names are suggested
+as you type; pick several, separated by commas. Only members who can receive
+messages are suggested.
+
 Members manage their own inbox: tick conversations to **Mark read**,
 **Mark unread** or **Delete** them, or **Delete all** after confirming in a
 pop-up. Deleting only removes a conversation from that member's inbox; the
 others keep it. If someone replies, it comes back showing only the new
 messages. Once nobody has a conversation in their inbox any more it is
 deleted for good. Marking a conversation unread sends no email or pop-up.
+
+The member who started a conversation can **Add members** to it later, and
+chooses whether the new members can read the earlier messages or only those
+from when they joined. A short note in the conversation tells everyone who
+was added and whether they can see the history.
 
 ![Inbox](images/messages-inbox.png)
 

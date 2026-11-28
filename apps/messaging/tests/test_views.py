@@ -162,3 +162,110 @@ class InboxMenuTests(TestCase):
         inbox = self.client.get("/messages/")
         for title in ("One", "Two", "Not Bob&#x27;s"):
             self.assertContains(inbox, f"{title}</a>")
+
+
+class AddMembersTests(TestCase):
+    """The conversation's starter adds people, with or without the earlier messages."""
+
+    @classmethod
+    def setUpTestData(cls):
+        members = MemberGroup.objects.create(name="Members")
+        no_pm = MemberGroup.objects.create(name="No PM", can_use_messages=False)
+        cls.alice = User.objects.create_user("Alice", "a@x.com", "x", primary_group=members)
+        cls.bob = User.objects.create_user("Bob", "b@x.com", "x", primary_group=members)
+        cls.carol = User.objects.create_user("Carol", "c@x.com", "x", primary_group=members)
+        cls.dave = User.objects.create_user("Dave", "d@x.com", "x", primary_group=members)
+        cls.muted = User.objects.create_user("Muted", "m@x.com", "x", primary_group=no_pm)
+
+    def setUp(self):
+        self.client.force_login(self.alice)
+        self.client.post("/messages/new/", {"to": "bob", "title": "Plans", "content": "<p>Secret plans</p>"})
+        self.convo = Conversation.objects.get()
+
+    def add(self, names, show_earlier=False, user=None):
+        self.client.force_login(user or self.alice)
+        data = {"action": "add_members", "members": names}
+        if show_earlier:
+            data["show_earlier"] = "on"
+        return self.client.post(f"/messages/{self.convo.pk}/", data)
+
+    def test_starter_sees_form_others_dont(self):
+        self.client.force_login(self.alice)
+        self.assertContains(self.client.get(f"/messages/{self.convo.pk}/"), "Let them read the earlier messages")
+        self.client.force_login(self.bob)
+        self.assertNotContains(self.client.get(f"/messages/{self.convo.pk}/"), "Let them read the earlier messages")
+        self.assertEqual(self.add("carol", user=self.bob).status_code, 403)
+        self.assertFalse(Participant.objects.filter(user=self.carol).exists())
+
+    def test_add_without_earlier_messages(self):
+        response = self.add("carol, Dave")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(set(self.convo.participants.all()), {self.alice, self.bob, self.carol, self.dave})
+        self.client.force_login(self.carol)
+        self.assertContains(self.client.get("/messages/"), "Plans</a>")
+        page = self.client.get(f"/messages/{self.convo.pk}/")
+        self.assertNotContains(page, "Secret plans")
+        self.assertContains(page, "Added Carol and Dave to this conversation, without the earlier messages.")
+        # Bob, already there, still sees everything plus the note.
+        self.client.force_login(self.bob)
+        page = self.client.get(f"/messages/{self.convo.pk}/")
+        self.assertContains(page, "Secret plans")
+        self.assertContains(page, "Added Carol and Dave")
+
+    def test_add_with_earlier_messages(self):
+        self.add("carol", show_earlier=True)
+        self.client.force_login(self.carol)
+        page = self.client.get(f"/messages/{self.convo.pk}/")
+        self.assertContains(page, "Secret plans")
+        self.assertContains(page, "with the earlier messages.")
+
+    def test_bad_names(self):
+        self.assertContains(self.add("bob"), "already in this conversation")
+        self.assertContains(self.add("nobody"), "No member called: nobody")
+        self.assertContains(self.add("muted"), "Can&#x27;t receive messages: Muted")
+        self.assertEqual(self.convo.participant_set.count(), 2)
+
+    def test_brings_back_someone_who_deleted_it(self):
+        self.client.force_login(self.bob)
+        self.client.post("/messages/", {"action": "delete", "selected": [self.convo.pk]})
+        self.add("bob", show_earlier=True)
+        bob = Participant.objects.get(user=self.bob)
+        self.assertFalse(bob.has_left)
+        self.assertIsNone(bob.cleared_at)
+        self.assertTrue(self.convo.has_unread_for(self.bob))
+
+
+class MemberLookupTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        members = MemberGroup.objects.create(name="Members")
+        no_pm = MemberGroup.objects.create(name="No PM", can_use_messages=False)
+        cls.alice = User.objects.create_user("Alice", "a@x.com", "x", primary_group=members)
+        cls.albert = User.objects.create_user("Albert", "al@x.com", "x", primary_group=members)
+        cls.alfred = User.objects.create_user("alfred", "af@x.com", "x", primary_group=no_pm)
+        cls.alma = User.objects.create_user("Alma", "am@x.com", "x", primary_group=no_pm)
+        cls.alma.secondary_groups.add(members)
+        cls.gone = User.objects.create_user("Alvin", "av@x.com", "x", primary_group=members, is_active=False)
+        cls.bob = User.objects.create_user("Bob", "b@x.com", "x", primary_group=members)
+
+    def names(self, typed, user=None):
+        self.client.force_login(user or self.alice)
+        response = self.client.get("/messages/lookup/", {"q": typed})
+        self.assertEqual(response.status_code, 200)
+        return [m["name"] for m in response.json()["members"]]
+
+    def test_suggests_members_who_can_receive(self):
+        # Not herself, not alfred (no messages), not Alvin (inactive); Alma via a secondary group.
+        self.assertEqual(self.names("al"), ["Albert", "Alma"])
+        self.assertEqual(self.names("AL", user=self.bob), ["Albert", "Alice", "Alma"])
+        self.assertEqual(self.names(""), [])
+        self.assertEqual(self.names("zz"), [])
+
+    def test_needs_sign_in(self):
+        response = self.client.get("/messages/lookup/", {"q": "al"})
+        self.assertEqual(response.status_code, 302)
+
+    def test_boxes_are_hooked_up(self):
+        self.client.force_login(self.alice)
+        self.assertContains(self.client.get("/messages/new/"), 'data-member-lookup="/messages/lookup/"')
+        self.assertContains(self.client.get("/messages/new/"), "js/member-lookup.js")

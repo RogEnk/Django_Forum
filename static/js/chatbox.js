@@ -154,9 +154,12 @@
       });
       picker.append(button);
     });
+    // The smiley button shows and hides the emoticon panel. The choice is kept
+    // in a cookie so the page renders the panel the same way on the next visit.
     toggle.addEventListener("click", () => {
       picker.hidden = !picker.hidden;
       toggle.setAttribute("aria-expanded", String(!picker.hidden));
+      document.cookie = `chat_smileys=${picker.hidden ? "closed" : "open"}; path=/; max-age=31536000; SameSite=Lax`;
     });
   }
 
@@ -168,7 +171,6 @@
       if (!content || !socket || socket.readyState !== WebSocket.OPEN) return;
       socket.send(JSON.stringify({ content }));
       input.value = "";
-      if (picker) { picker.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
     });
   }
 

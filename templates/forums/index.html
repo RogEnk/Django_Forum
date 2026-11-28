@@ -11,10 +11,10 @@
       {% if user.is_authenticated %}
       <form class="chat-form">
         <input name="content" maxlength="1000" autocomplete="off" placeholder="Aa" aria-label="Chat message">
-        {% if emoticons %}<button type="button" class="chat-smiley-toggle" aria-label="Emoticons" aria-expanded="false" aria-controls="chat-smileys" title="Emoticons"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="15" cy="10" r="1.4" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>{% endif %}
+        {% if emoticons %}<button type="button" class="chat-smiley-toggle" aria-label="Emoticons" aria-expanded="{% if smileys_open %}true{% else %}false{% endif %}" aria-controls="chat-smileys" title="Emoticons"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="15" cy="10" r="1.4" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>{% endif %}
         <button type="submit" class="button primary">Send</button>
       </form>
-      {% if emoticons %}<div id="chat-smileys" class="chat-smileys" hidden></div>{% endif %}
+      {% if emoticons %}<div id="chat-smileys" class="chat-smileys"{% if not smileys_open %} hidden{% endif %}></div>{% endif %}
       {% else %}
       <p class="muted chat-note"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Sign in</a> to chat.</p>
       {% endif %}

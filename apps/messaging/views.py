@@ -2,8 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.templatetags.static import static
 from django.db.models import BooleanField, ExpressionWrapper, F, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
@@ -14,7 +15,7 @@ from apps.accounts.models import User
 from apps.forums.services import client_ip
 
 from . import notifications, services
-from .forms import MessageForm, NewConversationForm
+from .forms import AddMembersForm, MessageForm, NewConversationForm
 from .models import Conversation, Participant
 
 
@@ -95,20 +96,60 @@ def _participant(request, pk):
 def conversation(request, pk):
     participant = _participant(request, pk)
     convo = participant.conversation
-    form = MessageForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    can_add = convo.starter_id == request.user.pk
+    adding = request.method == "POST" and request.POST.get("action") == "add_members"
+    if adding and not can_add:
+        raise PermissionDenied
+    form = MessageForm(request.POST if request.method == "POST" and not adding else None)
+    add_form = AddMembersForm(request.POST if adding else None, conversation=convo) if can_add else None
+    if adding and add_form.is_valid():
+        message = services.add_members(
+            convo, request.user, add_form.cleaned_data["members"],
+            show_earlier=add_form.cleaned_data["show_earlier"], ip=client_ip(request),
+        )
+        return redirect(f"{request.path}?page=last#message-{message.pk}")
+    if form.is_bound and form.is_valid():
         message = services.add_message(convo, request.user, form.cleaned_data["content"], ip=client_ip(request))
         return redirect(f"{request.path}?page=last#message-{message.pk}")
     messages_qs = convo.messages.select_related("author", "author__primary_group")
-    if participant.cleared_at:  # they deleted it before; show only what came after
+    # Only what came after they deleted it, or joined without the earlier messages.
+    if participant.cleared_at:
         messages_qs = messages_qs.filter(created_at__gt=participant.cleared_at)
     page = Paginator(messages_qs, 20).get_page(request.GET.get("page") or "last")
     Participant.objects.filter(pk=participant.pk).update(last_read_at=timezone.now())
     others = convo.participants.exclude(pk=request.user.pk)
     return render(
         request, "messaging/conversation.html",
-        {"convo": convo, "page": page, "form": form, "others": others},
+        {"convo": convo, "page": page, "form": form, "others": others, "add_form": add_form},
     )
+
+
+LOOKUP_LIMIT = 8
+
+
+@messaging_allowed
+def member_lookup(request):
+    """Member names starting with what was typed, for the To and Add members boxes.
+
+    Only members who can receive messages are suggested.
+    """
+    typed = request.GET.get("q", "").strip()
+    if not typed:
+        return JsonResponse({"members": []})
+    can_receive = (
+        Q(is_superuser=True) | Q(primary_group__can_use_messages=True)
+        | Q(secondary_groups__can_use_messages=True)
+    )
+    found = (
+        User.objects.filter(can_receive, is_active=True, username__istartswith=typed)
+        .exclude(pk=request.user.pk)
+        .distinct()
+        .order_by("username")[:LOOKUP_LIMIT]
+    )
+    placeholder = static("img/avatar-placeholder.svg")
+    return JsonResponse({"members": [
+        {"name": u.username, "avatar": u.avatar.url if u.avatar else placeholder} for u in found
+    ]})
 
 
 @messaging_allowed

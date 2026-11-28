@@ -177,8 +177,9 @@ details.box:not([open]) > summary::after { transform: rotate(-45deg); margin-top
 .chat-form { display: flex; gap: 8px; padding: 10px 15px; border-bottom: 1px solid var(--line); }
 .chat-form input { flex: 1; padding: 8px 10px; border: 0; font: inherit; font-size: 17px; min-width: 0; outline: none; background: var(--input-bg); color: var(--text); }
 .chat-smiley-toggle { background: none; border: 0; padding: 0 4px; color: var(--muted); cursor: pointer; display: flex; align-items: center; }
-.chat-smiley-toggle:hover, .chat-smiley-toggle[aria-expanded="true"] { color: var(--brand); }
+.chat-smiley-toggle:hover, .chat-smiley-toggle[aria-expanded="true"] { color: var(--button); }
 .chat-smileys { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 15px; border-bottom: 1px solid var(--line); max-height: 140px; overflow-y: auto; background: var(--box-alt); }
+.chat-smileys[hidden] { display: none; }
 .chat-smileys button { background: none; border: 0; padding: 4px; border-radius: var(--radius); cursor: pointer; line-height: 0; }
 .chat-smileys button:hover, .chat-smileys button:focus-visible { background: var(--box); }
 .emoticon { display: inline-block; max-height: 24px; width: auto; vertical-align: middle; }
@@ -368,7 +369,7 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 
 /* Live pop-up notifications, bottom of the screen */
 .toast-stack {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000;
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 1000;
   display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px));
 }
 .toast {
@@ -407,6 +408,21 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .inbox-selected { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .inbox .pick { width: 1%; padding-right: 0; }
 .inbox .pick input { width: 18px; height: 18px; margin: 0; vertical-align: middle; accent-color: var(--accent); }
+
+/* Member name suggestions in To and Add members */
+.member-lookup { position: relative; }
+.member-lookup-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 4px 0; list-style: none; max-height: 280px; overflow-y: auto; background: var(--box); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.member-lookup-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; cursor: pointer; }
+.member-lookup-list li[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
+.member-lookup-list .avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+
+/* Adding members to a conversation */
+.add-members { margin: 0 0 14px; }
+.add-members > summary { list-style: none; }
+.add-members > summary::-webkit-details-marker { display: none; }
+.add-members[open] > summary { margin-bottom: 10px; }
+.add-members form { background: var(--box); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; max-width: 520px; }
+.stacked .check label { font-weight: 500; display: flex; gap: 8px; align-items: center; }
 
 /* Message email setting under the inbox */
 .message-emails { margin-top: 16px; }

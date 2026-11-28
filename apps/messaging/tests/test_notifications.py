@@ -88,6 +88,14 @@ class MessageEmailTests(TestCase):
         self.reply(self.alice, convo, "<p>Still on?</p>")
         self.assertEqual([m.to[0] for m in mail.outbox], ["b@example.com", "b@example.com"])
 
+    def test_added_members_are_emailed(self):
+        convo = self.send(self.alice, "bob")
+        self.client.force_login(self.alice)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/messages/{convo.pk}/", {"action": "add_members", "members": "carol"})
+        self.assertEqual([m.to[0] for m in mail.outbox], ["b@example.com", "c@example.com"])
+        self.assertIn("Added carol to this conversation", mail.outbox[1].body)
+
     def test_no_email_while_a_page_is_in_view(self):
         User.objects.filter(pk=self.bob.pk).update(page_in_view_at=timezone.now())
         self.send(self.alice, "bob")

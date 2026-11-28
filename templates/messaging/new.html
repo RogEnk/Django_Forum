@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}New message{% endblock %}
 {% block content %}
 <p class="crumbs"><a href="{% url 'messaging:inbox' %}">Messages</a></p>
@@ -9,4 +10,4 @@
   <button type="submit" class="button primary">Send</button>
 </form>
 {% endblock %}
-{% block scripts %}{% include "forums/_editor.html" %}{% endblock %}
+{% block scripts %}{% include "forums/_editor.html" %}<script src="{% static 'js/member-lookup.js' %}"></script>{% endblock %}

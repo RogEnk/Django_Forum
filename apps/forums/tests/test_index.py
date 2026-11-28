@@ -41,3 +41,17 @@ class ChatEmoticonTests(TestCase):
         self.assertIn('id="chat-emoticons"', html)
         self.assertIn("ipb/emoticons/smile.png", html)
         self.assertIn("chat-smiley-toggle", html)
+
+    def test_emoticon_panel_remembers_open_or_closed(self):
+        from apps.chat.models import Emoticon
+
+        Emoticon.objects.create(code=":)", image="ipb/emoticons/smile.png")
+        user = User.objects.create_user("bob", "b@example.com", "x")
+        self.client.force_login(user)
+        html = self.client.get("/").content.decode()
+        self.assertIn('class="chat-smileys" hidden', html)
+        self.assertIn('aria-expanded="false"', html)
+        self.client.cookies["chat_smileys"] = "open"
+        html = self.client.get("/").content.decode()
+        self.assertIn('class="chat-smileys">', html)
+        self.assertIn('aria-expanded="true"', html)

@@ -2,6 +2,7 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
+from django.utils.html import escape
 from django.utils import timezone
 
 from .models import Conversation, Message, Participant
@@ -32,6 +33,35 @@ def add_message(convo, author, content, ip=None, notify=True):
     if notify:
         _notify_after_commit(message)
     return message
+
+
+@transaction.atomic
+def add_members(convo, adder, users, show_earlier=False, ip=None):
+    """Add members to a conversation, with or without its earlier messages.
+
+    A short message from the adder tells everyone who joined (and pops up or
+    is emailed like any other message, so the new members hear about it).
+    Someone who had left or deleted the conversation is brought back the same way.
+    """
+    now = timezone.now()
+    # Without the earlier messages they see only what comes after this moment.
+    cleared_at = None if show_earlier else now - timedelta(microseconds=1)
+    existing = {p.user_id: p for p in Participant.objects.filter(conversation=convo, user__in=users)}
+    for user in users:
+        participant = existing.get(user.pk)
+        if participant is None:
+            Participant.objects.create(conversation=convo, user=user, cleared_at=cleared_at)
+        else:
+            participant.has_left = False
+            participant.last_read_at = None
+            if show_earlier:
+                participant.cleared_at = None
+            participant.save(update_fields=["has_left", "last_read_at", "cleared_at"])
+    names = [escape(u.username) for u in users]
+    joined = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    history = "with" if show_earlier else "without"
+    content = f"<p><em>Added {joined} to this conversation, {history} the earlier messages.</em></p>"
+    return add_message(convo, adder, content, ip=ip)
 
 
 def _notify_after_commit(message):

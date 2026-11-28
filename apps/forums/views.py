@@ -73,6 +73,8 @@ def index(request):
             "latest_images": (visible_images(request.user).order_by("-created_at")[:4]
                               if Addon.enabled(Addon.GALLERY) else []),
             "emoticons": [e.as_dict() for e in Emoticon.objects.all()],
+            # Set by chatbox.js when the emoticon panel is opened or closed.
+            "smileys_open": request.COOKIES.get("chat_smileys") == "open",
             "sidebar_blocks": sidebar_blocks(request.user),
         },
     )
