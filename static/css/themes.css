@@ -2,13 +2,16 @@
  * Member-selectable themes. Each one overrides the colour and font variables
  * from site.css, plus a few touches of its own. The picker is in the footer
  * and on Edit profile; apps/accounts/themes.py lists the themes and fonts.
+ * The colour blocks also match body.admin-theme-<key>, so the Django admin
+ * (templates/admin/base_site.html, css/admin-themes.css) uses the same theme.
  */
 
 /* ------------------------------------------------------------------ */
 /* Warbird: brushed aluminium, olive drab, signal red, stencil type,   */
 /* blueprint grid.                                                      */
 /* ------------------------------------------------------------------ */
-[data-theme="warbird"] {
+[data-theme="warbird"],
+body.admin-theme-warbird {
   --brand: #4b5320;
   --brand-dark: #3a4119;
   --accent: #4b5320;
@@ -59,7 +62,8 @@
 /* ------------------------------------------------------------------ */
 /* Barnstormer: sepia, parchment, leather brown, travel-poster serifs. */
 /* ------------------------------------------------------------------ */
-[data-theme="barnstormer"] {
+[data-theme="barnstormer"],
+body.admin-theme-barnstormer {
   --brand: #6b3e1f;
   --brand-dark: #55301a;
   --accent: #8a4b22;
@@ -113,7 +117,8 @@
 /* ------------------------------------------------------------------ */
 /* Cold War: slate, midnight navy, safety orange, technical monospace. */
 /* ------------------------------------------------------------------ */
-[data-theme="coldwar"] {
+[data-theme="coldwar"],
+body.admin-theme-coldwar {
   --brand: #1b2a41;
   --brand-dark: #121d2e;
   --accent: #1b2a41;
@@ -158,7 +163,8 @@
 /* ------------------------------------------------------------------ */
 /* Flight Ops: dark instrument panel with radar green, cyan, amber.   */
 /* ------------------------------------------------------------------ */
-[data-theme="flightops"] {
+[data-theme="flightops"],
+body.admin-theme-flightops {
   color-scheme: dark;
   --brand: #0b1622;
   --brand-dark: #08111a;

@@ -7,6 +7,10 @@ from django.urls import include, path
 
 from apps.pages.views import favicon
 
+admin.site.site_header = "Djangora administration"
+admin.site.site_title = "Djangora site admin"
+admin.site.index_title = "Site administration"
+
 
 def healthz(request):
     """Used by the container health check: is Django up and the database reachable?"""

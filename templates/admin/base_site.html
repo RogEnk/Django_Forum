@@ -1,0 +1,50 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{% comment %}
+  The admin follows the member's site theme (apps/accounts/themes.py), and the
+  picker here saves it through the same view as the one in the site footer.
+  The admin's own light/dark switch is left out because each theme sets its
+  own colours.
+{% endcomment %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block dark-mode-vars %}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/themes.css' %}">
+<link rel="stylesheet" href="{% static 'css/admin-themes.css' %}">
+{% if THEME_FONTS %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?{{ THEME_FONTS }}&amp;display=swap">{% endif %}
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} admin-themed admin-theme-{{ THEME|default:"classic" }}{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a></div>
+{% endblock %}
+
+{% block userlinks %}
+  {% if site_url %}
+    <a href="{{ site_url }}">View site</a> /
+  {% endif %}
+  {% if user.is_active and user.is_staff %}
+    {% url 'django-admindocs-docroot' as docsroot %}
+    {% if docsroot %}<a href="{{ docsroot }}">Documentation</a> /{% endif %}
+  {% endif %}
+  {% if user.has_usable_password %}
+    <a href="{% url 'admin:password_change' %}">Change password</a> /
+  {% endif %}
+  <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Log out</button>
+  </form>
+  <form id="admin-theme-picker" method="post" action="{% url 'accounts:set_theme' %}">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    / <label for="admin-theme-select">Theme</label>
+    <select id="admin-theme-select" name="theme">{% for key, name in THEME_CHOICES %}<option value="{{ key }}"{% if key == THEME %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+    <button type="submit">Apply</button>
+  </form>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

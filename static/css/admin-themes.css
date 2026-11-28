@@ -1,0 +1,96 @@
+/*
+ * The member's site theme in the Django admin. themes.css sets the site's
+ * colour and font variables on body.admin-theme-<key>; this file maps them
+ * onto the admin's own variables. Classic has no block in themes.css, so its
+ * values (the :root block of site.css) are repeated here.
+ */
+body.admin-theme-classic {
+  --brand: #1265a1;
+  --brand-dark: #0e5288;
+  --accent: #1265a1;
+  --page: #edf0f4;
+  --box: #ffffff;
+  --box-alt: #f7f9fb;
+  --bubble: #e4eef0;
+  --line: #e8ebf0;
+  --text: #1a202c;
+  --text-soft: #353c41;
+  --muted: #718096;
+  --link-accent: #177ec9;
+  --button: #177ec9;
+  --button-text: #ffffff;
+  --danger: #c0392b;
+  --font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --nav-text: rgba(255, 255, 255, 0.85);
+  --nav-text-active: #ffffff;
+  --on-accent: #ffffff;
+}
+
+body.admin-themed {
+  --primary: var(--accent);
+  --secondary: var(--brand);
+  --primary-fg: var(--on-accent, #ffffff);
+
+  --body-fg: var(--text);
+  --body-bg: var(--box);
+  --body-quiet-color: var(--muted);
+  --body-medium-color: var(--text-soft, var(--text));
+  --body-loud-color: var(--text);
+
+  --header-color: var(--nav-text);
+  --header-branding-color: var(--nav-text-active);
+  --header-bg: var(--brand-dark);
+  --header-link-color: var(--nav-text-active);
+
+  --breadcrumbs-fg: var(--nav-text);
+  --breadcrumbs-link-fg: var(--nav-text-active);
+  --breadcrumbs-bg: var(--brand);
+
+  --link-fg: var(--link-accent);
+  --link-hover-color: var(--text);
+  --link-selected-fg: var(--link-accent);
+
+  --hairline-color: var(--line);
+  --border-color: var(--line);
+  --error-fg: var(--danger, #ba2121);
+
+  --darkened-bg: var(--box-alt);
+  --selected-bg: var(--bubble, var(--box-alt));
+  --selected-row: var(--bubble, var(--box-alt));
+
+  --button-fg: var(--button-text);
+  --button-bg: var(--button);
+  --button-hover-bg: var(--brand-dark);
+  --default-button-bg: var(--brand);
+  --default-button-hover-bg: var(--brand-dark);
+
+  --font-family-primary: var(--font);
+  background: var(--page);
+}
+body.admin-themed #site-name a:link,
+body.admin-themed #site-name a:visited { color: var(--header-branding-color); }
+body.admin-themed #site-name,
+body.admin-themed #content h1 { font-family: var(--heading-font, var(--font)); }
+body.admin-themed #content { background: var(--box); }
+
+/* Flight Ops is dark: the admin's pale message colours need darker versions. */
+body.admin-theme-flightops {
+  --message-success-bg: #12352c;
+  --message-warning-bg: #3a3214;
+  --message-error-bg: #3d1c1f;
+  --close-button-bg: #2a3f4f;
+  --close-button-hover-bg: #3b566b;
+  --object-tools-bg: #2a3f4f;
+  --object-tools-hover-bg: #3b566b;
+}
+
+/* The theme picker beside the user links. */
+#admin-theme-picker { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; }
+#admin-theme-picker select { padding: 1px 4px; font-size: 0.6875rem; height: auto; }
+#admin-theme-picker button {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--header-link-color); font: inherit; font-size: inherit;
+  text-transform: inherit; letter-spacing: inherit;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+}
+#admin-theme-picker button:hover { border-bottom-color: currentColor; }
