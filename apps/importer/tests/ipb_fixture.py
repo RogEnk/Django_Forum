@@ -70,6 +70,9 @@ CREATE TABLE ibf_core_message_posts (msg_id INTEGER, msg_topic_id INTEGER, msg_a
     msg_post TEXT, msg_date INTEGER, msg_ip_address TEXT);
 CREATE TABLE ibf_core_follow (follow_id TEXT, follow_app TEXT, follow_area TEXT, follow_rel_id INTEGER,
     follow_member_id INTEGER, follow_added INTEGER, follow_notify_freq TEXT);
+CREATE TABLE ibf_core_notification_defaults (notification_key TEXT, "default" TEXT, disabled TEXT,
+    editable TEXT);
+CREATE TABLE ibf_core_notification_preferences (member_id INTEGER, notification_key TEXT, preference TEXT);
 """
 
 T = 1_600_000_000  # a fixed unix time
@@ -259,5 +262,12 @@ def build(bcrypt_hash):
     for i, (app, area, rel, member, freq) in enumerate(follows, 1):
         insert(db, "core_follow", follow_id=f"f{i}", follow_app=app, follow_area=area, follow_rel_id=rel,
                follow_member_id=member, follow_added=T + i, follow_notify_freq=freq)
+    # New private message emails: on by default; member 2 turned them off,
+    # member 1 only turned off another notification, 77 isn't a member.
+    insert(db, "core_notification_defaults", notification_key="new_private_message",
+           **{'"default"': "inline,email"}, disabled="", editable="inline,email")
+    for member, key, preference in [(2, "new_private_message", "inline"), (3, "new_private_message", "inline,email"),
+                                    (1, "new_likes", ""), (77, "new_private_message", "")]:
+        insert(db, "core_notification_preferences", member_id=member, notification_key=key, preference=preference)
     db.commit()
     return Source(db, prefix="ibf_", placeholder="?")

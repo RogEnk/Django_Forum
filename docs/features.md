@@ -100,6 +100,15 @@ header. Members can leave a conversation; a new reply brings them back.
 
 Which groups may use private messages is a setting on each member group.
 
+A new message pops up on every page the recipient has open, and stays until
+they dismiss it; messages that arrived while they were away pop up on their
+next visit. Under the inbox each member picks how new messages are emailed:
+**Immediately**, **Daily digest**, **Weekly digest** or **Never**.
+"Immediately" is skipped while the member has a page of the forum in view,
+since the pop-up already reached them, and after one email they get no more
+about that conversation until they have read it. Every email has a link to
+stop message emails without signing in.
+
 ## Realtime chatbox
 
 The chatbox at the top of the front page updates live over a WebSocket, with

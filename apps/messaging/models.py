@@ -36,6 +36,9 @@ class Participant(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     last_read_at = models.DateTimeField(null=True, blank=True)
     has_left = models.BooleanField(default=False)
+    # When the last "new message" email went out. No more are sent for the
+    # conversation until the member has read it again.
+    last_emailed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

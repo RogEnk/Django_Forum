@@ -20,4 +20,13 @@
   </tbody>
 </table>
 {% include "forums/_pagination.html" %}
+<form method="post" action="{% url 'messaging:email_settings' %}" class="follow-form message-emails">
+  {% csrf_token %}
+  <label for="message-emails">Email me new messages</label>
+  <select id="message-emails" name="message_emails">
+    {% for value, label in email_choices %}<option value="{{ value }}"{% if user.message_emails == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="button small">Save</button>
+</form>
+<p class="muted">When you're on the site, new messages pop up instead of being emailed right away.</p>
 {% endblock %}

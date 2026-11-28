@@ -186,9 +186,9 @@ Server-wide settings are read from `.env` next to `compose.prod.yaml` (see
 | `URL_PREFIX` | The path the forum lives under (`forums`), or empty for the site root |
 | `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` | The site's addresses |
 | `TIME_ZONE` | Times shown on the site and when digests go out |
-| `EMAIL_URL`, `DEFAULT_FROM_EMAIL`, `MAIL_HOST` | Outgoing mail for sign-ups, password resets and topic emails |
+| `EMAIL_URL`, `DEFAULT_FROM_EMAIL`, `MAIL_HOST` | Outgoing mail for sign-ups, password resets, topic and message emails |
 | `SITE_URL` | The address used in links inside emails |
-| `TOPIC_EMAILS` | `all`, `staff` (only staff are emailed, for testing) or `off` |
+| `TOPIC_EMAILS` | Topic and private message emails: `all`, `staff` (only staff are emailed, for testing) or `off` |
 | `DIGEST_HOUR`, `DIGEST_WEEKDAY` | When daily and weekly digests are sent |
 | `REGISTRATION_EMAIL_CONFIRM`, `STOPFORUMSPAM`, `STOPFORUMSPAM_MIN_CONFIDENCE`, `BLOCK_DISPOSABLE_EMAIL`, `BLOCKED_EMAIL_DOMAINS`, `REGISTRATION_MIN_SECONDS` | Sign-up spam checks |
 | `SECURE_HSTS_SECONDS` | HSTS, once everything works over HTTPS |

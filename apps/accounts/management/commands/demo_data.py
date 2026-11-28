@@ -327,13 +327,13 @@ class Command(BaseCommand):
 
     def messages(self, users):
         convo = start_conversation(users["Nightjar"], [users["Bluebird"]], "Saturday's flight",
-                                   P("Could you fly lead for the first group on Saturday? You know the route best."))
-        add_message(convo, users["Bluebird"], P("Happy to. I'll post the waypoints on Friday."))
-        add_message(convo, users["Nightjar"], P("Perfect, thanks!"))
+                                   P("Could you fly lead for the first group on Saturday? You know the route best."), notify=False)
+        add_message(convo, users["Bluebird"], P("Happy to. I'll post the waypoints on Friday."), notify=False)
+        add_message(convo, users["Nightjar"], P("Perfect, thanks!"), notify=False)
         start_conversation(users["Kestrel"], [users["Bluebird"], users["Corsair"]], "Anniversary ideas",
-                           P("Keep this one quiet for now: we're planning a surprise for the anniversary."))
+                           P("Keep this one quiet for now: we're planning a surprise for the anniversary."), notify=False)
         start_conversation(users["Skylark"], [users["Bluebird"]], "Joystick question",
-                           P("Which pedals did you end up buying? I'm thinking of getting some."))
+                           P("Which pedals did you end up buying? I'm thinking of getting some."), notify=False)
 
     def chat(self, users):
         for i, (name, text) in enumerate(CHAT):

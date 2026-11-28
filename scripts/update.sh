@@ -30,6 +30,13 @@ fi
 before="$(git rev-parse --short HEAD)"
 git pull --ff-only || fail "git pull failed (see the message above)."
 after="$(git rev-parse --short HEAD)"
+# If this script itself just changed, run the new copy so its new steps apply
+# on this update rather than the next one.
+if [ "$before" != "$after" ] && [ -z "${UPDATE_RESTARTED:-}" ] \
+   && ! git diff --quiet "$before" "$after" -- scripts/update.sh; then
+  echo "This update script changed; running the new version."
+  UPDATE_RESTARTED=1 exec ./scripts/update.sh "$@"
+fi
 if [ "$before" = "$after" ]; then
   echo "Already up to date ($after). Rebuilding anyway."
 else

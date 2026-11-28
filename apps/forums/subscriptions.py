@@ -127,7 +127,7 @@ def can_receive(user, topic):
     return may_email(user) and not topic.is_hidden and permissions.can(user, "read", topic.forum)
 
 
-def _message(user, subject, body, unsubscribe_url):
+def build_email(user, subject, body, unsubscribe_url):
     return EmailMessage(
         subject=" ".join(subject.split()),
         body=body,
@@ -141,14 +141,14 @@ def _message(user, subject, body, unsubscribe_url):
     )
 
 
-def _send(messages):
+def send_emails(messages):
     """Send ``messages`` over one connection. Returns True when they all went."""
     if not messages:
         return True
     try:
         get_connection().send_messages(messages)
     except Exception:  # noqa: BLE001 - a mail problem must never break posting
-        log.exception("Couldn't send %d topic email(s)", len(messages))
+        log.exception("Couldn't send %d email(s)", len(messages))
         return False
     return True
 
@@ -187,14 +187,14 @@ def notify_reply(post):
             "post_url": absolute(post.get_absolute_url()),
             "unsubscribe_url": unsubscribe_url,
         }
-        messages.append(_message(
+        messages.append(build_email(
             sub.user,
             render_to_string("forums/email/reply_subject.txt", context),
             render_to_string("forums/email/reply.txt", context),
             unsubscribe_url,
         ))
         sent.append(sub.pk)
-    if _send(messages):
+    if send_emails(messages):
         TopicSubscription.objects.filter(pk__in=sent).update(last_sent_at=timezone.now())
         return len(sent)
     return 0
@@ -249,13 +249,13 @@ def send_digests(frequency, now=None, report=log.info):
                 "reply_count": sum(item["count"] for item in items),
                 "unsubscribe_url": unsubscribe_url,
             }
-            message = _message(
+            message = build_email(
                 user,
                 render_to_string("forums/email/digest_subject.txt", context),
                 render_to_string("forums/email/digest.txt", context),
                 unsubscribe_url,
             )
-            if not _send([message]):
+            if not send_emails([message]):
                 continue  # try again next run
             emails += 1
         # Nothing new, or sent: either way these replies are done with.

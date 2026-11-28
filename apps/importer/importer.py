@@ -1110,6 +1110,43 @@ class Importer:
             ))
         self.upsert(TopicSubscription, objs, ["user", "topic"], ["frequency"])
         self.done("topic follows", len(objs))
+        self.import_message_email_preferences()
+
+    def import_message_email_preferences(self):
+        """Whether each member had IPB email them about new private messages.
+
+        IPB keeps this as the "new_private_message" notification: a site default
+        in core_notification_defaults, and each member's own choice in
+        core_notification_preferences (a list such as "inline,email"). Members
+        who had email turned off get "Never"; everyone else keeps what they have
+        (new members start on "Immediately"). IPB had no digests for messages.
+        """
+        key = "new_private_message"
+        if not self.src.has_table("core_notification_preferences"):
+            self.log("  no core_notification_preferences table, message email settings skipped")
+            return
+        default_on = True
+        if self.src.has_table("core_notification_defaults"):
+            for row in self.src.query(
+                "SELECT * FROM {t:core_notification_defaults} WHERE notification_key = ?", (key,)
+            ):
+                default_on = "email" in str(row.get("default") or "").split(",")
+        users = self.user_map()
+        off = set()
+        rows = self.src.query(
+            "SELECT member_id, preference FROM {t:core_notification_preferences} WHERE notification_key = ?",
+            (key,),
+        )
+        chosen = {}
+        for row in rows:
+            user_id = users.get(row.get("member_id"))
+            if user_id:
+                chosen[user_id] = "email" in str(row.get("preference") or "").split(",")
+        for user_id in users.values():
+            if not chosen.get(user_id, default_on):
+                off.add(user_id)
+        User.objects.filter(pk__in=off).update(message_emails="off")
+        self.done("members with message emails off", len(off))
 
     def import_recount(self):
         """Recalculate the counters shown on forum and topic lists."""

@@ -9,4 +9,6 @@ urlpatterns = [
     path("new/", views.new_conversation, name="new"),
     path("<int:pk>/", views.conversation, name="conversation"),
     path("<int:pk>/leave/", views.leave, name="leave"),
+    path("email/", views.email_settings, name="email_settings"),
+    path("unsubscribe/<str:token>/", views.unsubscribe, name="unsubscribe"),
 ]

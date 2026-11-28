@@ -13,7 +13,7 @@ included importer.
 [admin guide](docs/admin-guide.md). Start at [docs/](docs/README.md).
 
 Features: boards and topics, member groups with per-forum permissions,
-private messages, a realtime chatbox at the top of the front page, reactions
+private messages with pop-up and email alerts, a realtime chatbox at the top of the front page, reactions
 on posts, topic following with email notifications (immediate, daily or
 weekly digest), a gallery, a downloads section, a calendar with birthdays and events, admin-editable
 pages, banner and sidebar blocks, a message of the day, member-selectable
@@ -120,7 +120,8 @@ locked, hidden), posts, attachments, private message conversations, IPB
 Pages content (the welcome page), Downloads (categories, permissions, files,
 screenshots, links, comments), the Gallery (categories, permissions,
 albums, images, comments), calendar events, birthdays, emoticons, and
-members' topic follows with their email frequency.
+members' topic follows with their email frequency (and whether they wanted
+new private messages emailed).
 Clubs are not imported.
 
 Notes:

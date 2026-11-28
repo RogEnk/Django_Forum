@@ -15,7 +15,7 @@ links. Skip this page if you're starting a new forum.
 | Topics and posts | Pinned, locked and hidden states, attachments, embedded images and emoticons |
 | Private messages | Conversations and their participants |
 | Reactions | Reactions on posts (old "+1" reputation becomes Like) |
-| Topic follows | Follows with each member's email frequency |
+| Topic follows | Follows with each member's email frequency, and who turned off new message emails |
 | Calendar | Events and members' birthdays |
 | Emoticons | The chatbox smiley set (swap them for Noto Emoji afterwards if you like) |
 | Pages add-on | Page content, used for the welcome page |

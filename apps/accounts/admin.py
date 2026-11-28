@@ -18,5 +18,6 @@ class UserAdmin(BaseUserAdmin):
     filter_horizontal = ("secondary_groups", "groups", "user_permissions")
     fieldsets = BaseUserAdmin.fieldsets + (
         ("Forum profile", {"fields": ("primary_group", "secondary_groups", "title", "signature", "avatar", "post_count", "last_activity", "ipb_id")}),
+        ("Notifications", {"fields": ("message_emails",)}),
     )
     readonly_fields = ("ipb_id",)

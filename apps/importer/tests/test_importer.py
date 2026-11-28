@@ -38,6 +38,12 @@ class ImporterTests(TestCase):
         self.importer.run(["reactions"])
         self.assertEqual(PostReaction.objects.count(), 6)
 
+    def test_message_email_preferences(self):
+        settings = dict(User.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "message_emails"))
+        self.assertEqual(settings[2], "off")
+        self.assertEqual(settings[1], "immediate")
+        self.assertEqual(settings[3], "immediate")
+
     def test_topic_follows(self):
         from apps.forums.models import TopicSubscription
 

@@ -140,7 +140,7 @@ Add the nightly job with `crontab -e`:
 Also copy `backups/` off the server regularly.
 
 Add the hourly job that emails daily and weekly digests of followed topics
-(see "Following topics" below) to the same crontab:
+and private messages (see "Following topics" below) to the same crontab:
 
 ```
 7 * * * * cd /home/forum/forums && ./scripts/send-digests.sh >> data/digests.log 2>&1
@@ -577,13 +577,22 @@ are no longer allowed to read. The `follows` import step brings over IPB's
 topic follows with each member's chosen frequency; only replies posted after
 the import are emailed.
 
+New private messages are emailed the same way. Each member picks
+**Immediately** (the default), **Daily digest**, **Weekly digest** or **Never**
+under their inbox. Immediate emails are skipped while the member has a forum
+page in view, because the message pops up there instead, and they get one per
+conversation until they have read it. Digests go out with the topic digests,
+from the same hourly job. The `follows` import step also turns message emails
+off for members who had turned off IPB's "new private message" email.
+
 Settings in `.env`:
 
 - `SITE_URL`: the site's address for links in the emails, e.g.
   `https://example.com`. Defaults to the first `CSRF_TRUSTED_ORIGINS` entry.
 - `TOPIC_EMAILS`: `all` (default), `staff` to email only staff accounts, or
-  `off`. Use `staff` while testing on a copy of a live forum, so imported
-  members aren't emailed about test posts.
+  `off`. It covers topic and private message emails. Use `staff` while
+  testing on a copy of a live forum, so imported members aren't emailed about
+  test posts or messages.
 
 ## Message of the day
 

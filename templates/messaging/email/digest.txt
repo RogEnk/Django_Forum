@@ -1,0 +1,20 @@
+{% autoescape off %}Hi {{ user.username }},
+
+You have new private messages{% if frequency == "daily" %} since yesterday's digest{% else %} since last week's digest{% endif %}.
+{% for item in items %}
+------------------------------------------------------------
+{{ item.convo.title }}
+{{ item.count }} new message{{ item.count|pluralize }}
+------------------------------------------------------------
+{% for message in item.messages %}
+{{ message.author.username|default:"Someone" }}, {{ message.created_at|date:"D j M, g:i A" }}:
+{{ message.excerpt }}
+{% endfor %}{% if item.more %}
+...and {{ item.more }} more.
+{% endif %}
+Read and reply: {{ item.url }}
+{% endfor %}
+------------------------------------------------------------
+Change how messages are emailed to you: {{ manage_url }}
+Stop emailing me about messages: {{ unsubscribe_url }}
+{% endautoescape %}

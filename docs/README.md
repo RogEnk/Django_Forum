@@ -30,7 +30,8 @@ invented.
 - **Member groups and permissions:** per-forum, per-group rights to view,
   read, post, reply, upload and download, and the same idea for the gallery
   and downloads.
-- **Private messages:** conversations with one or more members.
+- **Private messages:** conversations with one or more members, with a live
+  pop-up and email alerts (immediately, daily or weekly digest, or never).
 - **Realtime chatbox** at the top of the front page, with smileys and YouTube
   links that play in place.
 - **Reactions** on posts, with a live pop-up when someone reacts to yours and

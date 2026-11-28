@@ -80,6 +80,29 @@ class User(AbstractUser):
         null=True, blank=True, editable=False,
         help_text="Reactions to their posts after this still pop up on their next visit.",
     )
+    # Private messages ---------------------------------------------------
+    MESSAGE_EMAILS = [
+        ("immediate", "Immediately"),
+        ("daily", "Daily digest"),
+        ("weekly", "Weekly digest"),
+        ("off", "Never"),
+    ]
+    message_emails = models.CharField(
+        max_length=10, choices=MESSAGE_EMAILS, default="immediate",
+        help_text="How new private messages are emailed to this member.",
+    )
+    message_digest_sent_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Messages up to this time have been in a digest.",
+    )
+    messages_seen_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="New messages after this still pop up on their next visit.",
+    )
+    page_in_view_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Last time one of their open pages was in view, so a live pop-up reaches them.",
+    )
 
     def __str__(self):
         return self.username

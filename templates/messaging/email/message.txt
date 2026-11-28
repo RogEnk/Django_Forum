@@ -1,0 +1,14 @@
+{% autoescape off %}Hi {{ user.username }},
+
+{{ author_name }} sent you a private message in "{{ convo.title }}":
+
+{{ excerpt }}
+
+Read and reply:
+{{ message_url }}
+
+You won't get more emails about this conversation until you've read it.
+
+Change how messages are emailed to you: {{ manage_url }}
+Stop emailing me about messages: {{ unsubscribe_url }}
+{% endautoescape %}

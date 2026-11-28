@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Message emails{% endblock %}
+{% block content %}
+<div class="narrow">
+  {% if done %}
+    <h1>Done</h1>
+    <p>New private messages won't be emailed to you. You'll still see them in your inbox.</p>
+  {% else %}
+    <h1>Message emails</h1>
+    <p>Stop emailing you about new private messages?</p>
+    <form method="post">
+      <button type="submit" class="button primary">Stop message emails</button>
+    </form>
+  {% endif %}
+  <p>{% if user.is_authenticated %}<a href="{% url 'messaging:inbox' %}">Your messages</a> · {% endif %}<a href="{% url 'forums:index' %}">Back to the forums</a></p>
+</div>
+{% endblock %}

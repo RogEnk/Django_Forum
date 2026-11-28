@@ -1,0 +1,1 @@
+{% autoescape off %}[{{ SITE_NAME|default:"Forum" }}] {{ frequency|capfirst }} digest: {{ message_count }} new private message{{ message_count|pluralize }}{% endautoescape %}
