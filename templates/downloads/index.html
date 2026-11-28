@@ -2,6 +2,9 @@
 {% block title %}Downloads{% endblock %}
 {% block content %}
 <h1>Downloads</h1>
+{% if queue_count %}
+<ul class="flash"><li><a href="{% url 'downloads:queue' %}">{{ queue_count }} file{{ queue_count|pluralize }} waiting for approval</a></li></ul>
+{% endif %}
 <ul class="forum-list">
   {% for category in categories %}
   <li><a href="{{ category.get_absolute_url }}"><strong>{{ category.name }}</strong></a> <span class="muted">{{ category.file_count }} file{{ category.file_count|pluralize }} · {{ category.downloads }} download{{ category.downloads|pluralize }}</span></li>

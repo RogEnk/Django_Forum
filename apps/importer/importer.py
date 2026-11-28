@@ -711,11 +711,13 @@ class Importer:
                     download_count=row.get("file_downloads") or 0,
                     view_count=row.get("file_views") or 0,
                     # file_open: 1 approved, 0 awaiting approval, -1 hidden.
-                    is_hidden=row.get("file_open", 1) != 1,
+                    is_hidden=row.get("file_open", 1) == -1,
+                    is_approved=row.get("file_open", 1) != 0,
                 ))
             self.upsert(DownloadFile, objs, ["id"],
                         ["ipb_id", "category", "submitter", "title", "slug", "description", "version",
-                         "created_at", "updated_at", "download_count", "view_count", "is_hidden"])
+                         "created_at", "updated_at", "download_count", "view_count", "is_hidden",
+                         "is_approved"])
             total += len(objs)
         DownloadFile.objects.filter(ipb_id__isnull=False, submitter__isnull=False, submitter_name="").update(
             submitter_name=Subquery(User.objects.filter(pk=OuterRef("submitter_id")).values("username")[:1])

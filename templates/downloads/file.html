@@ -3,7 +3,10 @@
 {% block title %}{{ entry.title }} · Downloads{% endblock %}
 {% block content %}
 <p class="crumbs"><a href="{% url 'downloads:index' %}">Downloads</a> › <a href="{{ entry.category.get_absolute_url }}">{{ entry.category.name }}</a></p>
-<h1>{{ entry.title }}{% if entry.version %} <span class="muted">{{ entry.version }}</span>{% endif %}{% if entry.is_hidden %} <span class="badge muted">Hidden</span>{% endif %}</h1>
+<h1>{{ entry.title }}{% if entry.version %} <span class="muted">{{ entry.version }}</span>{% endif %}{% if entry.is_hidden %} <span class="badge muted">Hidden</span>{% endif %}{% if not entry.is_approved %} <span class="badge muted">Awaiting approval</span>{% endif %}</h1>
+{% if not entry.is_approved %}
+<ul class="flash"><li>{% if is_mod %}This file is waiting for approval. Only moderators and the member who added it can see it.{% else %}Your file is waiting for a moderator to approve it. Until then only you and the moderators can see it.{% endif %}</li></ul>
+{% endif %}
 <p class="muted">
   By {% if entry.submitter %}<a href="{{ entry.submitter.get_absolute_url }}">{{ entry.submitter.username }}</a>{% else %}{{ entry.submitter_name|default:"(deleted member)" }}{% endif %}
   · Added {{ entry.created_at|date:"M j, Y" }}{% if entry.updated_at > entry.created_at %} · Updated {{ entry.updated_at|date:"M j, Y" }}{% endif %}
@@ -30,8 +33,15 @@
 </ul>
 {% endif %}
 {% if entry.description %}<div class="post-body">{{ entry.description|clean_html }}</div>{% endif %}
+{% if is_mod %}
+<form method="post" action="{% url 'downloads:moderate' entry.pk %}" class="inline">{% csrf_token %}
+  {% if not entry.is_approved %}<button class="button primary" name="action" value="approve">Approve</button>
+  <button class="button danger" name="action" value="reject" onclick="return confirm('Reject and delete this file?')">Reject</button>{% endif %}
+  <button class="button" name="action" value="{{ entry.is_hidden|yesno:'unhide,hide' }}">{{ entry.is_hidden|yesno:"Unhide,Hide" }}</button>
+</form>
+{% endif %}
 {% if can_delete %}
-<form method="post" action="{% url 'downloads:delete' entry.pk %}">{% csrf_token %}<button class="button danger" onclick="return confirm('Delete this file?')">Delete file</button></form>
+<form method="post" action="{% url 'downloads:delete' entry.pk %}" class="inline">{% csrf_token %}<button class="button danger" onclick="return confirm('Delete this file?')">Delete file</button></form>
 {% endif %}
 
 <h2>Comments</h2>

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Waiting for approval · Downloads{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'downloads:index' %}">Downloads</a></p>
+<h1>Waiting for approval</h1>
+<ul class="download-list">
+  {% for entry in page %}
+  <li>
+    <a href="{{ entry.get_absolute_url }}" class="download-thumb">{% with shot=entry.screenshot %}{% if shot %}<img src="{{ shot.thumb_url }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/image-placeholder.svg' %}'">{% else %}<img src="{% static 'img/file-placeholder.svg' %}" alt="">{% endif %}{% endwith %}</a>
+    <div>
+      <a href="{{ entry.get_absolute_url }}"><strong>{{ entry.title }}</strong></a>{% if entry.version %} <span class="muted">{{ entry.version }}</span>{% endif %}
+      <div class="muted">By {{ entry.submitter_name|default:"(deleted member)" }} · <a href="{{ entry.category.get_absolute_url }}">{{ entry.category.name }}</a> · {{ entry.created_at|date:"M j, Y g:i A" }}</div>
+      <form method="post" action="{% url 'downloads:moderate' entry.pk %}">{% csrf_token %}
+        <input type="hidden" name="next" value="queue">
+        <button class="button primary" name="action" value="approve">Approve</button>
+        <button class="button danger" name="action" value="reject" onclick="return confirm('Reject and delete this file?')">Reject</button>
+      </form>
+    </div>
+  </li>
+  {% empty %}
+  <li class="muted">Nothing is waiting for approval.</li>
+  {% endfor %}
+</ul>
+{% include "forums/_pagination.html" %}
+{% endblock %}

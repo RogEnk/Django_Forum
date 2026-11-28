@@ -14,5 +14,8 @@ urlpatterns = [
     path("file/<int:pk>/", views.file_detail),
     path("file/<int:pk>/download/<int:item>/", views.download, name="download"),
     path("file/<int:pk>/delete/", views.delete_file, name="delete"),
+    path("file/<int:pk>/moderate/", views.moderate_file, name="moderate"),
+    path("approval-queue/", views.approval_queue, name="queue"),
+    path("delivery-check/", views.delivery_check, name="delivery_check"),
     path("comment/<int:pk>/moderate/", views.moderate_comment, name="moderate_comment"),
 ]

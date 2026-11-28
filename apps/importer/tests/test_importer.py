@@ -249,7 +249,8 @@ class ImporterTests(TestCase):
         pack = File.objects.get(pk=30)
         self.assertEqual((pack.title, pack.version, pack.download_count, pack.submitter_name),
                          ("Skin pack", "1.2", 12, "Alice"))
-        self.assertTrue(File.objects.get(pk=31).is_hidden)  # awaiting approval in IPB
+        pending = File.objects.get(pk=31)  # awaiting approval in IPB
+        self.assertEqual((pending.is_approved, pending.is_hidden), (False, False))
         items = {i.ipb_id: i for i in Item.objects.all()}
         self.assertNotIn(501, items)  # an old version IPB kept as a backup
         self.assertEqual(items[500].upload.name, "ipb-downloads/monthly_2020_02/skins.zip.abc")

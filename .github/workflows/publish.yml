@@ -1,4 +1,4 @@
-# Publishes this repository to git@github.com:RogEnk/Django_Forum.git (main)
+# Publishes this repository to git@github.com:RogEnk/Djangora.git (main)
 # when a version tag is pushed:
 #
 #   git tag v1.1 && git push origin v1.1
@@ -11,7 +11,9 @@
 # in the files that would be published.
 #
 # One-time setup (already done): a deploy key with write access on
-# Django_Forum, and its private half in this repository's MIRROR_SSH_KEY secret.
+# Djangora, and its private half in this repository's MIRROR_SSH_KEY secret.
+# Djangora was called Django_Forum until Nov 2026; GitHub keeps deploy keys
+# across a rename, so the key needed no change.
 name: Publish
 
 on:
@@ -51,7 +53,7 @@ jobs:
             fi
           fi
 
-      - name: Push to Django_Forum
+      - name: Push to Djangora
         env:
           MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
           TREE: ${{ steps.snapshot.outputs.tree }}
@@ -62,13 +64,13 @@ jobs:
           chmod 600 ~/.ssh/mirror_key
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
-          git remote add mirror git@github.com:RogEnk/Django_Forum.git
+          git remote add mirror git@github.com:RogEnk/Djangora.git
           name="${GITHUB_REF_NAME}"
           [ "$GITHUB_REF_TYPE" = "tag" ] || name="$(git rev-parse --short HEAD)"
           msg="$(printf 'Release %s\n\n%s' "$name" "$(git log -1 --format=%s HEAD)")"
           if git fetch --quiet mirror main 2>/dev/null; then
             if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$TREE" ]; then
-              echo "Django_Forum already has these files."
+              echo "Djangora already has these files."
               commit="$(git rev-parse FETCH_HEAD)"
             else
               commit="$(git commit-tree "$TREE" -p FETCH_HEAD -m "$msg")"

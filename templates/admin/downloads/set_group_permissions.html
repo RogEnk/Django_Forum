@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:downloads_category_changelist' %}">Categories</a> › Set a group's permissions
+</div>
+{% endblock %}
+{% block content %}
+<p>Choose a group and what it may do. This replaces that group's permissions on these categories; other groups are left as they are.</p>
+<ul>{% for category in categories %}<li>{{ category }}</li>{% endfor %}</ul>
+<form method="post">{% csrf_token %}
+  {% for category in categories %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ category.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="set_group_permissions">
+  <input type="hidden" name="apply" value="1">
+  <fieldset class="module aligned">
+    {% for field in form %}
+    <div class="form-row">{{ field.errors }}{{ field.label_tag }} {{ field }}</div>
+    {% endfor %}
+  </fieldset>
+  <div class="submit-row"><input type="submit" class="default" value="Save permissions"></div>
+</form>
+{% endblock %}

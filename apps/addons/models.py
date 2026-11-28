@@ -74,6 +74,32 @@ class Addon(models.Model):
                   "/home/USER/public_html/forums/downloads for Downloads. Used to write the web "
                   "server lines below.",
     )
+    # Downloads only: how files reach members who may download them (see
+    # apps.downloads.sending).
+    SEND_DJANGO = "django"
+    SEND_X_SENDFILE = "x-sendfile"
+    SEND_X_ACCEL = "x-accel"
+    SEND_REDIRECT = "redirect"
+    SEND_MODES = [
+        (SEND_DJANGO, "The forum sends them (works everywhere; slower for large files)"),
+        (SEND_X_SENDFILE, "Apache sends them with mod_xsendfile (fast and resumable; needs the module)"),
+        (SEND_X_ACCEL, "nginx sends them with X-Accel-Redirect (fast and resumable)"),
+        (SEND_REDIRECT, "Link straight to the file (no permission check: anyone with the link can download)"),
+    ]
+    send_mode = models.CharField(
+        "download delivery", max_length=20, choices=SEND_MODES, default=SEND_DJANGO,
+        help_text="The forum always checks the group's download permission first. Then either it sends "
+                  "the file itself, which needs no setup but keeps the forum busy for the whole download "
+                  "(and a resumed download makes it read the file again from the start), or it hands the "
+                  "file to the web server, which is faster and resumes properly but needs the web server "
+                  "set up. Use \"Check now\" below before switching.",
+    )
+    server_media_root = models.CharField(
+        "forum media folder on the server", max_length=500, blank=True,
+        help_text="Only for Apache or nginx delivery: the real path of the forum's media folder on the "
+                  "server (not a symlink), e.g. /home/USER/forums/data/media. Leave empty if the forum "
+                  "doesn't run in a container.",
+    )
     # The folder imported rows point at right now, so a change can repoint them.
     applied_folder = models.CharField(max_length=100, blank=True, editable=False)
 
@@ -133,6 +159,8 @@ class Addon(models.Model):
             raise ValidationError({"ipb_folder": "Give the path of IPB's folder, so the web server can serve it."})
         if self.ipb_folder.strip() and not self.ipb_folder.strip().startswith("/"):
             raise ValidationError({"ipb_folder": "Give the full path, starting with /."})
+        if self.server_media_root.strip() and not self.server_media_root.strip().startswith("/"):
+            raise ValidationError({"server_media_root": "Give the full path, starting with /."})
 
     def save(self, *args, **kwargs):
         if not self.is_section:

@@ -13,6 +13,11 @@ class Category(models.Model):
     slug = models.SlugField(max_length=255, blank=True, allow_unicode=True)
     description = models.TextField(blank=True)
     sort_order = models.PositiveIntegerField(default=0)
+    approve_submissions = models.BooleanField(
+        "new files need approval", default=True,
+        help_text="Files added by members wait in the approval queue until a moderator approves them. "
+                  "Files added by moderators and admins are shown straight away.",
+    )
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
     class Meta:
@@ -39,10 +44,14 @@ class CategoryPermission(models.Model):
                               related_name="download_permissions")
     can_view = models.BooleanField(default=True, help_text="See the category and its files.")
     can_download = models.BooleanField(default=True)
-    can_submit = models.BooleanField(default=False, help_text="Add new files.")
+    can_submit = models.BooleanField(
+        "can upload", default=False,
+        help_text="Add new files. They wait for a moderator's approval if the category says so.",
+    )
     can_comment = models.BooleanField(default=False)
 
     class Meta:
+        verbose_name = "group permission"
         constraints = [models.UniqueConstraint(fields=["category", "group"], name="unique_downloads_category_group")]
 
 
@@ -62,6 +71,11 @@ class File(models.Model):
     download_count = models.PositiveIntegerField(default=0)
     view_count = models.PositiveIntegerField(default=0)
     is_hidden = models.BooleanField(default=False)
+    is_approved = models.BooleanField(
+        "approved", default=True, db_index=True,
+        help_text="Off while the file waits in the approval queue. Only moderators and the member "
+                  "who added it can see it until then.",
+    )
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
     class Meta:
@@ -85,6 +99,17 @@ class File(models.Model):
         return next((i for i in self.items.all() if i.kind == Item.SCREENSHOT), None)
 
 
+# New uploads go in their own folder, which the web server must not serve
+# directly: the forum checks download permissions and sends them itself (see
+# apps.downloads.sending). Screenshots stay where the web server serves them.
+FILES_FOLDER = "downloads/files"
+
+
+def item_upload_to(item, filename):
+    folder = FILES_FOLDER if item.kind != Item.SCREENSHOT else "downloads"
+    return timezone.now().strftime(f"{folder}/%Y/%m/") + filename
+
+
 class Item(models.Model):
     """A downloadable file, a screenshot, or a link belonging to a File."""
 
@@ -92,7 +117,7 @@ class Item(models.Model):
     file = models.ForeignKey(File, on_delete=models.CASCADE, related_name="items")
     kind = models.CharField(max_length=12, choices=[(UPLOAD, "File"), (SCREENSHOT, "Screenshot"), (LINK, "Link")],
                             default=UPLOAD)
-    upload = models.FileField(upload_to="downloads/%Y/%m/", blank=True, max_length=500)
+    upload = models.FileField(upload_to=item_upload_to, blank=True, max_length=500)
     thumbnail = models.FileField(upload_to="downloads/thumbs/%Y/%m/", blank=True, max_length=500)
     url = models.URLField(max_length=1000, blank=True)
     name = models.CharField(max_length=255, blank=True)

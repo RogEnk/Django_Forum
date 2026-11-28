@@ -297,6 +297,31 @@ class AdminTests(TestCase):
         self.assertContains(page, "Alias /media/ipb-gallery/ /srv/ipb/uploads/")
         self.assertContains(page, "&lt;Directory /srv/&gt;\n    AllowOverride None")
 
+    def test_downloads_shows_protection_lines(self):
+        downloads = Addon.objects.get(key="downloads")
+        self.client.post(f"/admin/addons/addon/{downloads.pk}/change/", {
+            "is_enabled": "on", "migrate": "on", "file_mode": Addon.IN_PLACE, "folder": "",
+            "ipb_folder": "/srv/ipb/downloads", "send_mode": Addon.SEND_DJANGO, "server_media_root": "",
+            "_continue": "1",
+        })
+        page = self.client.get(f"/admin/addons/addon/{downloads.pk}/change/")
+        self.assertContains(page, "&lt;LocationMatch &quot;^(/media/downloads/files/|/media/ipb-downloads/(?!")
+        self.assertContains(page, "ln -s /srv/ipb/downloads ipb-downloads")
+        self.assertContains(page, "slower for large files")
+        self.assertContains(page, "Check now")
+        Addon.objects.filter(pk=downloads.pk).update(send_mode=Addon.SEND_X_SENDFILE,
+                                                     server_media_root="/srv/forum/media")
+        page = self.client.get(f"/admin/addons/addon/{downloads.pk}/change/")
+        self.assertContains(page, "XSendFilePath /srv/forum/media/downloads/files/\nXSendFilePath /srv/ipb/downloads/")
+        self.assertContains(page, "apt install libapache2-mod-xsendfile")
+        Addon.objects.filter(pk=downloads.pk).update(send_mode=Addon.SEND_X_ACCEL)
+        page = self.client.get(f"/admin/addons/addon/{downloads.pk}/change/")
+        self.assertContains(page, "location /protected-files/ipb/ { internal; alias /srv/ipb/downloads/; }")
+        self.assertContains(page, "location ^~ /media/downloads/files/ { deny all; }")
+        Addon.objects.filter(pk=downloads.pk).update(send_mode=Addon.SEND_REDIRECT)
+        page = self.client.get(f"/admin/addons/addon/{downloads.pk}/change/")
+        self.assertContains(page, "Download permissions are not enforced")
+
     def test_import_action_reports_problems(self):
         with override_settings(IPB_DATABASE_URL=""):
             response = self.client.post("/admin/addons/addon/", {

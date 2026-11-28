@@ -354,6 +354,102 @@ for in `ipb-uploads`. An add-on that was never installed in IPB is skipped
 automatically. On a new forum, add categories (and which groups may view,
 download, submit or comment) in the admin.
 
+## Downloads
+
+### Who may see, download and upload
+
+Each Downloads category has a row per member group under **Downloads >
+Categories** (open a category): *can view*, *can download*, *can upload* and
+*can comment*. A group with no row can't see the category at all; visitors
+who aren't signed in use the guest group's row. Admins can do everything. The
+IPB import brings IPB's category permissions over.
+
+To set one group on many categories at once (for example "Members can view
+and download everything"), tick the categories in the list, pick **Set a
+group's permissions on the selected categories**, press Go, and choose the
+group and what it may do. Subcategories are included unless you untick it.
+
+### Approving uploads
+
+With **New files need approval** on (the default for every category), files
+that members upload wait in a queue: only moderators and the member who added
+the file can see it. Moderators see "N files waiting for approval" at the top
+of Downloads, and approve or reject each one there or on the file's page.
+Rejecting deletes the file. Files added by moderators and admins are shown
+straight away. Turn approval off per category in its settings, or for several
+at once with the actions in the category list. Files that were waiting for
+approval in IPB come over still waiting.
+
+### Keeping files behind the download permission
+
+The forum only shows the download button to groups that may download, but the
+web server serves the media folder directly, so anyone who knew a file's
+address could fetch it. To stop that, the download button goes through the
+forum, which checks the permission and then sends the file, and the web
+server refuses direct requests for Downloads files. Screenshots stay public,
+so lists and pages stay fast.
+
+1. Add these lines to the site's Apache configuration (next to the media
+   `Alias`; also in `deploy/apache.conf`) and reload Apache. Change
+   `/forums/` to your URL_PREFIX and `ipb-downloads` to the Downloads folder
+   name if you changed it; the admin's **Optional sections > Downloads** page
+   shows the exact lines.
+
+   ```apache
+   <LocationMatch "^(/forums/media/downloads/files/|/forums/media/ipb-downloads/(?!.*\.(?i:jpe?g|png|gif|webp)$))">
+       Require all denied
+   </LocationMatch>
+   ```
+
+2. Choose how the files are sent in the admin under **Optional sections >
+   Downloads > Download delivery**. The page shows the web server lines for
+   the choice, and **Check now** asks the web server to send a test file (and
+   one imported IPB file) that way, so you can see it works before members
+   do.
+
+   | Choice | Good | Not so good |
+   |---|---|---|
+   | The forum sends them (default) | Nothing to install. | The forum is busy for the whole of each download, and a resumed download makes it read the file again from the start. Fine for small files. |
+   | Apache sends them with mod_xsendfile | Fast, and large downloads resume properly. | Needs the module: `apt install libapache2-mod-xsendfile` and `a2enmod xsendfile` on Debian/Ubuntu, `dnf install mod_xsendfile` (EPEL) on Rocky/Alma. |
+   | nginx sends them with X-Accel-Redirect | Fast and resumable; built into nginx. | Only when nginx, not Apache, is in front of the forum. |
+   | Link straight to the file | Nothing to set up. | No protection: anyone with the address can download. |
+
+   With the forum sending them, it must be able to read the files. New
+   uploads are in its media folder already. Files left in IPB's folder
+   (*Leave them in IPB's existing folder*) are read through the
+   `ipb-downloads` link, so point it at IPB's folder:
+
+   ```sh
+   cd ~/forums
+   rmdir ipb-downloads   # the empty folder update.sh made, if it's there
+   ln -s /home/USER/public_html/forums/downloads ipb-downloads
+   ./scripts/update.sh
+   ```
+
+   With Apache or nginx sending them, fill in **Forum media folder on the
+   server** (its real path, not a symlink, e.g. `/home/USER/forums/data/media`)
+   and add the lines the page shows. For Apache they look like this:
+
+   ```apache
+   XSendFile On
+   XSendFilePath /home/USER/forums/data/media/downloads/files/
+   XSendFilePath /home/USER/public_html/forums/downloads/
+   ```
+
+   and for nginx (which needs its own version of the step 1 lines, also shown
+   on the page):
+
+   ```nginx
+   location /forums/protected-files/media/ { internal; alias /home/USER/forums/data/media/; }
+   location /forums/protected-files/ipb/ { internal; alias /home/USER/public_html/forums/downloads/; }
+   ```
+
+   Press **Check now**, and switch Download delivery over once it says so.
+
+3. Test it: signed out, open a file's page and copy a download link's address;
+   the forum should ask you to sign in. Then try a file's direct address under
+   `/forums/media/`: Apache should answer 403 Forbidden.
+
 ### Emoticons
 
 The chatbox's smiley picker uses IPB's emoticons, imported by the `emoticons`

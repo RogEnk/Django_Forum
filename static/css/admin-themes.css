@@ -58,11 +58,14 @@ body.admin-themed {
   --selected-bg: var(--bubble, var(--box-alt));
   --selected-row: var(--bubble, var(--box-alt));
 
+  /* Every button uses the theme's button colours, so the text stays readable:
+     some themes have dark brand colours and dark button text. Hovering
+     brightens the button instead of swapping its colour. */
   --button-fg: var(--button-text);
   --button-bg: var(--button);
-  --button-hover-bg: var(--brand-dark);
-  --default-button-bg: var(--brand);
-  --default-button-hover-bg: var(--brand-dark);
+  --button-hover-bg: var(--button);
+  --default-button-bg: var(--button);
+  --default-button-hover-bg: var(--button);
 
   --font-family-primary: var(--font);
   background: var(--page);
@@ -94,3 +97,14 @@ body.admin-theme-flightops {
   border-bottom: 1px solid rgba(255, 255, 255, 0.25);
 }
 #admin-theme-picker button:hover { border-bottom-color: currentColor; }
+
+body.admin-themed .button:hover,
+body.admin-themed input[type="submit"]:hover,
+body.admin-themed input[type="button"]:hover,
+body.admin-themed .submit-row a.deletelink:hover {
+  filter: brightness(1.12);
+}
+body.admin-themed .button.default,
+body.admin-themed input[type="submit"].default {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
