@@ -39,6 +39,9 @@ class Participant(models.Model):
     # When the last "new message" email went out. No more are sent for the
     # conversation until the member has read it again.
     last_emailed_at = models.DateTimeField(null=True, blank=True)
+    # When the member deleted the conversation from their inbox. If someone
+    # replies it comes back, showing only the messages after this.
+    cleared_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

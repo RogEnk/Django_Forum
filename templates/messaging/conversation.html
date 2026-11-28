@@ -22,6 +22,8 @@
     <div class="post-body">{{ message.content|clean_html }}</div>
   </div>
 </article>
+{% empty %}
+<p class="muted">You deleted this conversation from your inbox. New replies will show here.</p>
 {% endfor %}
 <section class="reply-box">
   <h2>Reply</h2>

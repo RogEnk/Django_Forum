@@ -71,6 +71,23 @@ class MessageEmailTests(TestCase):
         self.reply(self.bob, convo)
         self.assertEqual([m.to[0] for m in mail.outbox[2:]], ["a@example.com"])
 
+    def test_marking_unread_sends_nothing_and_keeps_emails_coming(self):
+        convo = self.send(self.alice, "bob")
+        self.read(self.bob, convo)
+        self.client.post("/messages/", {"action": "unread", "selected": [convo.pk]})
+        self.assertEqual(len(mail.outbox), 1)  # just the first message's email
+        self.assertTrue(convo.has_unread_for(self.bob))
+        # The next message is emailed as usual: marking unread doesn't count as "waiting to read it".
+        self.reply(self.alice, convo, "<p>Changed plans</p>")
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_deleted_conversation_gets_no_email_until_it_comes_back(self):
+        convo = self.send(self.alice, "bob")
+        self.read(self.bob, convo)
+        self.client.post("/messages/", {"action": "delete", "selected": [convo.pk]})
+        self.reply(self.alice, convo, "<p>Still on?</p>")
+        self.assertEqual([m.to[0] for m in mail.outbox], ["b@example.com", "b@example.com"])
+
     def test_no_email_while_a_page_is_in_view(self):
         User.objects.filter(pk=self.bob.pk).update(page_in_view_at=timezone.now())
         self.send(self.alice, "bob")

@@ -1,24 +1,44 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Messages{% endblock %}
 {% block content %}
 <div class="title-row">
   <h1>Messages</h1>
   <a class="button primary" href="{% url 'messaging:new' %}">New message</a>
 </div>
-<table class="topics">
-  <thead><tr><th>Subject</th><th class="hide-small">Started by</th><th>Last message</th></tr></thead>
-  <tbody>
-  {% for row in page %}
-    <tr>
-      <td>{% if row.unread %}<span class="badge">New</span> <strong>{% endif %}<a href="{% url 'messaging:conversation' row.conversation.pk %}">{{ row.conversation.title }}</a>{% if row.unread %}</strong>{% endif %}</td>
-      <td class="hide-small">{{ row.conversation.starter.username|default:"(deleted member)" }}</td>
-      <td>{{ row.conversation.last_message_at|date:"M j, Y g:i A" }}</td>
-    </tr>
-  {% empty %}
-    <tr><td colspan="3">No messages yet.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<form method="post" class="inbox-form">
+  {% csrf_token %}
+  <input type="hidden" name="page" value="{{ page.number }}">
+  {% if page.paginator.count %}
+  <div class="inbox-actions">
+    <div class="inbox-selected">
+      <span class="muted">With ticked:</span>
+      <button class="button small" name="action" value="read">Mark read</button>
+      <button class="button small" name="action" value="unread">Mark unread</button>
+      <button class="button small danger" name="action" value="delete" data-confirm="Delete the ticked conversations from your inbox? The other members keep their copies.">Delete</button>
+    </div>
+    <button class="button small danger" name="action" value="delete_all" data-confirm="Delete all {{ page.paginator.count }} conversation{{ page.paginator.count|pluralize }} from your inbox? This can't be undone. The other members keep their copies.">Delete all</button>
+  </div>
+  {% endif %}
+  <table class="topics inbox">
+    <thead><tr>
+      <th class="pick">{% if page.paginator.count %}<input type="checkbox" class="pick-all" aria-label="Tick all on this page">{% endif %}</th>
+      <th>Subject</th><th class="hide-small">Started by</th><th>Last message</th>
+    </tr></thead>
+    <tbody>
+    {% for row in page %}
+      <tr{% if row.unread %} class="unread"{% endif %}>
+        <td class="pick"><input type="checkbox" name="selected" value="{{ row.conversation.pk }}" aria-label="Tick {{ row.conversation.title }}"></td>
+        <td>{% if row.unread %}<span class="badge">New</span> <strong>{% endif %}<a href="{% url 'messaging:conversation' row.conversation.pk %}">{{ row.conversation.title }}</a>{% if row.unread %}</strong>{% endif %}</td>
+        <td class="hide-small">{{ row.conversation.starter.username|default:"(deleted member)" }}</td>
+        <td>{{ row.conversation.last_message_at|date:"M j, Y g:i A" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">No messages yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</form>
 {% include "forums/_pagination.html" %}
 <form method="post" action="{% url 'messaging:email_settings' %}" class="follow-form message-emails">
   {% csrf_token %}
@@ -30,3 +50,4 @@
 </form>
 <p class="muted">When you're on the site, new messages pop up instead of being emailed right away.</p>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/inbox.js' %}"></script>{% endblock %}

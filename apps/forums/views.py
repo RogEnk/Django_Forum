@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import F, Prefetch, Q, Sum
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -19,7 +19,7 @@ from apps.pages.models import MotdQuote, SidebarBlock
 
 from django.views.decorators.csrf import csrf_exempt
 
-from . import permissions, reactions, services, subscriptions
+from . import collapsed, permissions, reactions, services, subscriptions
 from .forms import PostForm, TopicForm
 from .models import Attachment, Forum, Post, Reaction, Topic, TopicSubscription
 
@@ -65,6 +65,7 @@ def index(request):
         {
             "categories": categories,
             "visible_ids": visible_ids,
+            "collapsed_ids": collapsed.collapsed_ids(request),
             "totals": totals,
             "member_count": User.objects.filter(is_active=True).count(),
             "newest_member": User.objects.filter(is_active=True).order_by("-date_joined").first(),
@@ -75,6 +76,21 @@ def index(request):
             "sidebar_blocks": sidebar_blocks(request.user),
         },
     )
+
+
+def collapse_category(request):
+    """Remember that a category on the index was folded away or opened again."""
+    if request.method != "POST":
+        raise PermissionDenied
+    forum = get_object_or_404(Forum, pk=request.POST.get("forum") or 0)
+    if not permissions.can(request.user, "view", forum):
+        raise Http404
+    if request.headers.get("X-Requested-With") == "fetch":
+        response = HttpResponse(status=204)
+    else:
+        response = redirect("forums:index")
+    collapsed.set_collapsed(request, response, forum, request.POST.get("collapsed") == "1")
+    return response
 
 
 def forum_detail(request, pk, slug=None, page_number=None):

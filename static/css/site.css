@@ -402,5 +402,11 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .row:has(> .row-follow) .row-main { min-width: 220px; }
 .unfollow-all { margin-top: 12px; text-align: right; }
 
+/* Inbox menu */
+.inbox-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.inbox-selected { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.inbox .pick { width: 1%; padding-right: 0; }
+.inbox .pick input { width: 18px; height: 18px; margin: 0; vertical-align: middle; accent-color: var(--accent); }
+
 /* Message email setting under the inbox */
 .message-emails { margin-top: 16px; }

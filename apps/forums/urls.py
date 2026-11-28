@@ -10,6 +10,7 @@ app_name = "forums"
 # Slugs use <str:...> because imported IPB slugs may contain non-ASCII letters.
 urlpatterns = [
     path("", views.index, name="index"),
+    path("collapse/", views.collapse_category, name="collapse"),
     path("forum/<int:pk>-<str:slug>/", views.forum_detail, name="forum"),
     path("forum/<int:pk>/", views.forum_detail, name="forum_short"),
     path("topic/<int:pk>-<str:slug>/", views.topic_detail, name="topic"),

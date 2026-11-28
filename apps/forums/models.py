@@ -24,6 +24,10 @@ class Forum(models.Model):
         "Post", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    # Members who folded this category away on the forum index (guests use a cookie).
+    collapsed_by = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, blank=True, editable=False, related_name="collapsed_forums"
+    )
 
     class Meta:
         ordering = ["sort_order", "name"]

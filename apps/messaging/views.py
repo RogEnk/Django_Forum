@@ -4,7 +4,9 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import BooleanField, ExpressionWrapper, F, Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
+from django.template.defaultfilters import pluralize
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
@@ -27,8 +29,40 @@ def messaging_allowed(view):
     return wrapper
 
 
+INBOX_ACTIONS = {
+    "read": (services.mark_read, "Marked {n} conversation{s} as read."),
+    "unread": (services.mark_unread, "Marked {n} conversation{s} as unread."),
+    "delete": (services.delete_conversations, "Deleted {n} conversation{s} from your inbox."),
+}
+
+
+def _manage_inbox(request):
+    """The inbox's menu: mark selected conversations read or unread, delete them, or delete all."""
+    action = request.POST.get("action")
+    back = reverse("messaging:inbox")
+    if request.POST.get("page", "").isdigit():
+        back += f"?page={request.POST['page']}"
+    if action == "delete_all":
+        count = services.delete_conversations(request.user)
+        messages.success(request, f"Deleted all {count} conversation{pluralize(count)} from your inbox."
+                         if count else "Your inbox was already empty.")
+        return redirect("messaging:inbox")
+    if action not in INBOX_ACTIONS:
+        return redirect(back)
+    ids = [int(pk) for pk in request.POST.getlist("selected") if pk.isdigit()]
+    if not ids:
+        messages.warning(request, "Tick at least one conversation first.")
+        return redirect(back)
+    handler, done = INBOX_ACTIONS[action]
+    handler(request.user, ids)
+    messages.success(request, done.format(n=len(ids), s=pluralize(len(ids))))
+    return redirect(back)
+
+
 @messaging_allowed
 def inbox(request):
+    if request.method == "POST":
+        return _manage_inbox(request)
     rows = (
         Participant.objects.filter(user=request.user, has_left=False)
         .select_related("conversation", "conversation__starter")
@@ -66,6 +100,8 @@ def conversation(request, pk):
         message = services.add_message(convo, request.user, form.cleaned_data["content"], ip=client_ip(request))
         return redirect(f"{request.path}?page=last#message-{message.pk}")
     messages_qs = convo.messages.select_related("author", "author__primary_group")
+    if participant.cleared_at:  # they deleted it before; show only what came after
+        messages_qs = messages_qs.filter(created_at__gt=participant.cleared_at)
     page = Paginator(messages_qs, 20).get_page(request.GET.get("page") or "last")
     Participant.objects.filter(pk=participant.pk).update(last_read_at=timezone.now())
     others = convo.participants.exclude(pk=request.user.pk)

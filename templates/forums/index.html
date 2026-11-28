@@ -40,7 +40,7 @@
       <h1>Forums</h1>
     </div>
     {% for category in categories %}
-    <details class="box category" open>
+    <details class="box category" data-forum="{{ category.pk }}"{% if category.pk not in collapsed_ids %} open{% endif %}>
       <summary class="box-title">{% if category.is_category %}{{ category.name }}{% else %}<a href="{{ category.get_absolute_url }}">{{ category.name }}</a>{% endif %}</summary>
       <ol class="rows">
         {% for forum in category.children.all %}{% if forum.pk in visible_ids %}
@@ -75,6 +75,7 @@
     {% empty %}
     <p class="box padded">No forums yet. Create some in the admin, or run the IPB import.</p>
     {% endfor %}
+    {% if categories %}<form id="collapse-form" action="{% url 'forums:collapse' %}" method="post" hidden>{% csrf_token %}</form>{% endif %}
   </div>
 
   <aside class="sidebar">
@@ -104,4 +105,5 @@
 </div>
 {% endblock %}
 
-{% block scripts %}{{ emoticons|json_script:"chat-emoticons" }}<script src="{% static 'js/chatbox.js' %}"></script>{% endblock %}
+{% block scripts %}{{ emoticons|json_script:"chat-emoticons" }}<script src="{% static 'js/chatbox.js' %}"></script>
+<script src="{% static 'js/collapse.js' %}" defer></script>{% endblock %}

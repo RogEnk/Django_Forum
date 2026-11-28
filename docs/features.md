@@ -38,6 +38,8 @@ simply don't appear.
 ![A topic](images/topic.png)
 
 - Categories and sub-forums, each with an optional icon and description.
+- Categories on the forum index can be folded away. Members' choices follow
+  them on every device; guests' are kept in their browser.
 - Pinned, locked and hidden topics, view and reply counts, and paging.
 - A rich-text editor (bold, lists, quotes, code, links, images) for posts,
   with file attachments where the member's group may upload.
@@ -93,6 +95,13 @@ unfollow.
 
 Conversations between two or more members, with an unread count in the
 header. Members can leave a conversation; a new reply brings them back.
+
+Members manage their own inbox: tick conversations to **Mark read**,
+**Mark unread** or **Delete** them, or **Delete all** after confirming in a
+pop-up. Deleting only removes a conversation from that member's inbox; the
+others keep it. If someone replies, it comes back showing only the new
+messages. Once nobody has a conversation in their inbox any more it is
+deleted for good. Marking a conversation unread sends no email or pop-up.
 
 ![Inbox](images/messages-inbox.png)
 
