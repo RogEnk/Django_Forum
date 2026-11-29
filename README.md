@@ -12,13 +12,17 @@ included importer.
 [importing from IPB](docs/importing-from-ipb.md) and the
 [admin guide](docs/admin-guide.md). Start at [docs/](docs/README.md).
 
-Features: boards and topics, member groups with per-forum permissions,
-private messages with pop-up and email alerts, a realtime chatbox at the top of the front page, reactions
-on posts, topic following with email notifications (immediate, daily or
-weekly digest), a gallery, a downloads section, a calendar with birthdays and events, admin-editable
-pages, banner and sidebar blocks, a message of the day, member-selectable
-themes, and spam sign-up protection (email confirmation, StopForumSpam,
-throwaway-address blocking and bot traps; see docs/DEPLOY.md).
+Features include boards and topics with per-group permissions, ranks and
+reputation, @mentions, private messages, a realtime chatbox, reactions and
+email topic follows. There is also a gallery, downloads, a calendar, editable
+pages and sidebar blocks, a message of the day, member-selectable themes,
+passkey sign-in, a browser setup wizard and spam sign-up protection. See the
+[feature tour](docs/features.md) and [admin guide](docs/admin-guide.md).
+
+**Donations are experimental and PayPal sandbox-only.** Test one-time and
+monthly checkout, annual targets and reconciliation; do not use this version
+for real donations. See [donation administration](docs/admin-guide.md#donation-administration)
+and [live readiness](docs/admin-guide.md#preparing-for-live-paypal-donations).
 
 ### Message of the day
 
@@ -115,8 +119,8 @@ Skip this section if you're starting a new forum.
 
 What it imports: member groups (names, admin and moderator flags), members
 (with passwords, primary and secondary groups, titles, signatures, avatars,
-bans), forums and categories, per-group forum permissions, topics (pinned,
-locked, hidden), posts, attachments, private message conversations, IPB
+bans and About Me), forums and categories, per-group forum permissions,
+topics (pinned, locked, hidden), posts, attachments, private message conversations, IPB
 Pages content (the welcome page), Downloads (categories, permissions, files,
 screenshots, links, comments), the Gallery (categories, permissions,
 albums, images, comments), calendar events, birthdays, emoticons, and
@@ -174,10 +178,14 @@ python manage.py test
 | `apps/forums` | Forums, per-group permissions, topics, posts, attachments |
 | `apps/messaging` | Private message conversations |
 | `apps/chat` | Realtime chatbox (Django Channels WebSocket at `/ws/chat/`) |
+| `apps/donations` | Sandbox PayPal checkout, annual targets and restricted administration |
+| `apps/gallery`, `apps/downloads`, `apps/events` | Gallery, file library and calendar |
+| `apps/pages` | Site pages, sidebar blocks and site settings |
+| `apps/importer` | IPB data and file import |
 | `apps/setup` | The first-run setup wizard (`/setup/`), off once setup is done |
 
-Every imported record keeps its IPB id in an `ipb_id` field, so the importer
-can be re-run safely and old IPB links can redirect to the new pages.
+The importer tracks IPB identifiers so it can be re-run and old IPB links can
+redirect to the new pages.
 
 ### Imported passwords
 

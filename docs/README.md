@@ -26,7 +26,7 @@ invented.
 ## At a glance
 
 - **Forums:** categories, sub-forums, pinned/locked/hidden topics, a rich-text
-  editor, attachments, signatures, search and moderation tools.
+  editor, attachments, signatures, @mentions, search and moderation tools.
 - **Member groups and permissions:** per-forum, per-group rights to view,
   read, post, reply, upload and download, and the same idea for the gallery
   and downloads.
@@ -36,6 +36,8 @@ invented.
   links that play in place.
 - **Reactions** on posts, with a live pop-up when someone reacts to yours and
   a catch-up pop-up for the ones you missed.
+- **Ranks and reputation:** post-count rank themes, reaction-based reputation
+  and optional per-forum reputation.
 - **Following topics** by email: immediately, or as a daily or weekly digest.
 - **Gallery** with albums, comments and a full-screen viewer.
 - **Downloads** with versions, screenshots, an approval queue and
@@ -49,7 +51,11 @@ invented.
 - **Site pages:** an admin-editable welcome page, banner, favicon and
   sidebar blocks.
 - **Browser setup wizard** for a new site: settings tested and saved, first
-  admin created, then the wizard switches itself off. **Passkey** sign-in.
+  admin created, then the wizard switches itself off. **Passkey** sign-in and
+  editable site settings in the admin.
+- **Experimental sandbox donations:** PayPal test checkout, annual targets and
+  restricted administration. No live payments are supported; see
+  [donation administration](admin-guide.md#donation-administration).
 - **Spam protection** on sign-up: email confirmation, StopForumSpam,
   throwaway-address blocking and bot traps.
 - **IPB 4 importer** that can be re-run safely and keeps old links working.

@@ -7,6 +7,7 @@ of view. The screenshots come from the sample community that
 - [Front page](#front-page)
 - [Topics and posts](#topics-and-posts)
 - [Reactions and pop-ups](#reactions-and-pop-ups)
+- [Mentions](#mentions)
 - [Ranks and reputation](#ranks-and-reputation)
 - [Following topics by email](#following-topics-by-email)
 - [Private messages](#private-messages)
@@ -17,6 +18,7 @@ of view. The screenshots come from the sample community that
 - [Message of the day](#message-of-the-day)
 - [Themes](#themes)
 - [Member profiles and accounts](#member-profiles-and-accounts)
+- [Sandbox donations](#sandbox-donations)
 - [Welcome page and site pages](#welcome-page-and-site-pages)
 - [On a phone](#on-a-phone)
 - [Administration](#administration)
@@ -73,6 +75,13 @@ on your next visit.
 
 Admins rename, reorder or switch off reaction kinds, and pick each one's
 picture from the bundled Noto Emoji set.
+
+## Mentions
+
+Type `@` and the start of a member's name in the post editor or chatbox to
+choose a matching member. Mentions link to profiles and give recipients a
+pop-up, immediately or on a later visit; they do not send email. Post
+notifications are limited to members who can read the forum.
 
 ## Ranks and reputation
 
@@ -253,10 +262,11 @@ The admin pages follow the signed-in member's theme too (see
 
 ![A profile](images/profile.png)
 
-- Profiles with avatar, title, group, join date, post count, last visit,
-  signature and recent posts.
-- Members edit their avatar, title, signature, email and birthday, and change
-  their password or reset it by email.
+- Profiles with avatar, title, rank, reputation, group, join date, post count,
+  last visit, About me, signature and recent posts.
+- Members edit their avatar, title, rich-text About me, signature, email and
+  birthday, and change their password or reset it by email. Chatbox avatars
+  link to their authors' profiles.
 - Sign in with the member name or the email address, or with a **passkey**
   (fingerprint, face or device PIN). Members add passkeys on their profile's
   Passkeys page; the sign-in page then offers "Sign in with a passkey".
@@ -264,6 +274,19 @@ The admin pages follow the signed-in member's theme too (see
   StopForumSpam lookups, a list of over 10,000 throwaway mail services, a
   hidden trap field and a minimum time to fill in the form. Each check can be
   switched off. See [Spam sign-ups](DEPLOY.md#spam-sign-ups).
+
+## Sandbox donations
+
+The experimental donation feature supports PayPal **sandbox testing only**,
+not real payments. Testers can try one-time and monthly checkout; named
+donation administrators manage settings and annual targets after passkey
+verification. While sandbox checkout is enabled, staff can preview all
+annual targets on the sandbox donation page and the current year in the
+forum sidebar. These are test amounts, not community donations. Members may
+opt in to a clearly labeled sandbox supporter badge.
+
+See [Donation administration](admin-guide.md#donation-administration) for
+setup, reconciliation and the limitations before any live launch.
 
 ## Welcome page and site pages
 
@@ -287,8 +310,9 @@ posts put the author above the text.
 
 ## Administration
 
-Everything is managed in the "Djangora administration" site, which follows
-the signed-in member's theme. Here it is in Flight Ops:
+Most settings are managed in the "Djangora administration" site, which follows
+the signed-in member's theme. Donation administration uses a separate
+passkey-protected panel. Here is the main admin in Flight Ops:
 
 ![Admin in the Flight Ops theme](images/admin-index.png)
 

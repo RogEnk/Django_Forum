@@ -8,14 +8,16 @@ member's theme; there's a theme picker in its header too.
 
 ![The admin, Classic theme](images/admin-optional-sections.png)
 
-A few server-wide settings live in the `.env` file instead. They're listed at
-the [end of this page](#settings-in-env).
+Many site settings can be changed in the admin; server and deployment
+settings live in `.env`. See [Site settings](#site-settings) and
+[Settings in .env](#settings-in-env).
 
 - [Member groups and permissions](#member-groups-and-permissions)
 - [Members](#members)
 - [Forums](#forums)
 - [Reactions and topic follows](#reactions-and-topic-follows)
 - [Chat](#chat)
+- [Site settings](#site-settings)
 - [Site pages](#site-pages)
 - [Calendar](#calendar)
 - [Gallery](#gallery)
@@ -294,6 +296,16 @@ emailed.
 Emoji, and `--add-missing` adds a standard set to a new forum (see
 [DEPLOY.md](DEPLOY.md#swapping-ipbs-smileys-for-noto-emoji)).
 
+## Site settings
+
+**Site pages > Site settings** lets administrators change the site name,
+logo, footer credit, time zone and site address; sender address, topic and
+message email and digest settings; sign-up spam checks; and IPB table prefix
+and old addresses. An environment variable set to a non-empty value takes
+precedence over the admin value and locks that field. Remove the environment
+setting and restart the application to make it editable. Server connections,
+secrets and other deployment options still need server-side configuration.
+
 ## Site pages
 
 | Admin page | What it's for |
@@ -374,7 +386,9 @@ Step by step: [Keeping files behind the download permission](DEPLOY.md#keeping-f
 ## Settings in .env
 
 Server-wide settings are read from `.env` next to `compose.prod.yaml` (see
-`.env.prod.example`). After changing it, run `./scripts/update.sh`. If the
+`.env.prod.example`). Many of the options below can alternatively be changed
+in [Site settings](#site-settings) when not set in the environment. After
+changing `.env`, run `./scripts/update.sh`. If the
 forum was set up with the [setup wizard](DEPLOY.md#setting-up-in-the-browser),
 the values it chose are in `data/config/settings.env`; anything in `.env` wins
 over them.

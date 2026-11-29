@@ -196,6 +196,10 @@ Add the nightly job with `crontab -e`:
 
 Also copy `backups/` off the server regularly.
 
+If sandbox donations are configured, their encryption key needs a separate,
+secure backup and restore plan; the database backup alone is not enough.
+See [Donation administration](admin-guide.md#donation-administration).
+
 Add the hourly job that emails daily and weekly digests of followed topics
 and private messages (see "Following topics" below) to the same crontab:
 

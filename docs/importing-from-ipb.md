@@ -10,7 +10,7 @@ links. Skip this page if you're starting a new forum.
 | From IPB | In Djangora |
 | --- | --- |
 | Member groups | Groups with their names, admin and moderator flags |
-| Members | Accounts with passwords, primary and secondary groups, titles, signatures, avatars, bans and birthdays |
+| Members | Accounts with passwords, primary and secondary groups, titles, signatures, avatars, bans, birthdays and the IPB About Me profile field when present |
 | Forums and categories | The same tree, with each group's forum permissions |
 | Topics and posts | Pinned, locked and hidden states, attachments, embedded images and emoticons |
 | Private messages | Conversations and their participants |
