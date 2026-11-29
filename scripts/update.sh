@@ -43,6 +43,7 @@ else
   echo "Updated $before -> $after:"
   git log --oneline "$before..$after"
 fi
+port="$(python3 scripts/web_port.py show)" || fail "the configured web port could not be read."
 
 say "Building the new version (the forum stays up meanwhile)"
 # The version shown in the footer credit, e.g. v1.5 (or v1.5-3-gabc1234 a few
@@ -60,7 +61,7 @@ $COMPOSE up -d || fail "the forum didn't start. Show the output of: $COMPOSE log
 
 say "Waiting for the forum to answer"
 i=0
-until curl -fsS -o /dev/null http://127.0.0.1:8000/healthz 2>/dev/null; do
+until curl -fsS -o /dev/null "http://127.0.0.1:$port/healthz" 2>/dev/null; do
   i=$((i + 1))
   if [ "$i" -ge 60 ]; then
     $COMPOSE logs --tail 40 web

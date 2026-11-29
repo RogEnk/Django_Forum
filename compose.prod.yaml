@@ -1,5 +1,6 @@
 # Production stack. A web server on the host (Apache or nginx)
-# handles HTTPS and forwards requests to the web container on 127.0.0.1:8000.
+# handles HTTPS and forwards requests to the web container on the configured
+# loopback port (WEB_PORT in .env, default 8000).
 #
 # On the server, copy .env.prod.example to .env, fill it in, then:
 #   podman compose -f compose.prod.yaml up -d --build
@@ -38,7 +39,7 @@ services:
     command: ["daphne", "--proxy-headers", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
     ports:
       # Only reachable from the server itself; Apache proxies to it.
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
     volumes:
       # Uploaded files live on the host so Apache can serve them directly.
       - ./data/media:/app/media

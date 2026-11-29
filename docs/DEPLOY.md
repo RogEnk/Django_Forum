@@ -15,7 +15,7 @@ Browser ──HTTPS──> Apache (your SSL certificate)
                      ├─ /                → welcome page   ┐
                      ├─ /pages/...       → other pages     │ proxied to the
                      ├─ /forums/...      → the forum       │ web container on
-                     ├─ /forums/ws/...   → chatbox         ┘ 127.0.0.1:8000
+                     ├─ /forums/ws/...   → chatbox         ┘ 127.0.0.1:WEB_PORT
                      ├─ /forums/media/   → files on disk (data/media)
                      └─ anything else    → the rest of your site, unchanged
 ```
@@ -42,8 +42,9 @@ separate from the forum's web admin account.
 
 ## 1. Install podman and get the code (once)
 
-As root, install podman (Debian/Ubuntu: `apt install podman podman-compose uidmap`;
-Rocky/Alma: `dnf install podman podman-compose shadow-utils`). Enter the
+As root, install podman and Python 3 (Debian/Ubuntu:
+`apt install podman podman-compose uidmap python3`; Rocky/Alma:
+`dnf install podman podman-compose shadow-utils python3`). Enter the
 actual Linux username that will run the forum:
 
 ```sh
@@ -127,12 +128,25 @@ alone may keep the running containers with the old settings.
 
 ## 2. Start the forum
 
+For a new installation, select a loopback port before starting the stack. The
+selector requires Python 3 on the server. It starts at 8000, skips ports
+already in use and saves the choice as `WEB_PORT` in `.env`. If `WEB_PORT`
+is already set there, it keeps that value instead of changing an existing
+deployment. Unset any shell `WEB_PORT` override before selecting.
+
 ```sh
 cd ~/forums
+python3 scripts/web_port.py select
 podman compose -f compose.prod.yaml up -d --build
-curl http://127.0.0.1:8000/healthz      # should print: ok
+curl "http://127.0.0.1:$(python3 scripts/web_port.py show)/healthz"  # should print: ok
 podman compose -f compose.prod.yaml exec web python manage.py createsuperuser
 ```
+
+The availability check cannot reserve the port until Podman starts. If
+another process takes it first, check listening ports with `ss -ltn`, set an
+available `WEB_PORT` in `.env`, update Apache to match and retry. The selector
+does not replace an existing value; never change an existing deployment's port
+automatically because Apache must continue to point at the same port.
 
 If you will import from IPB, give the superuser **the same name as your IPB
 account**. The import links the two and keeps the password you set here.
@@ -147,6 +161,7 @@ the browser, much like a WordPress installer. Put only a database password in
 cd ~/forums
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 mkdir -p data/media data/config backups
+python3 scripts/web_port.py select
 podman compose -f compose.prod.yaml up -d --build
 ```
 
@@ -195,8 +210,11 @@ Notes:
 
 Add the directives from `deploy/apache.conf` to your site's HTTPS virtual
 host, replacing the example `/home/forum/forums` paths in that file with the
-actual checkout path, and reload Apache. Then
-open `https://example.com/forums/` and sign in.
+actual checkout path. Run `python3 scripts/web_port.py show` in the forum
+directory, and replace every `127.0.0.1:8000` proxy target in the directives
+with `127.0.0.1:YOUR_SELECTED_PORT`, including the WebSocket, welcome page
+and reverse proxy entries. Use the same port for both HTTP and WebSocket
+targets. Reload Apache, then open `https://example.com/forums/` and sign in.
 
 In the admin (`/forums/admin/`):
 
