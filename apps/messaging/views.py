@@ -13,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from apps.accounts.models import User
 from apps.forums.services import client_ip
+from apps.notifications import services as bell
 
 from . import notifications, services
 from .forms import AddMembersForm, MessageForm, NewConversationForm
@@ -117,6 +118,7 @@ def conversation(request, pk):
         messages_qs = messages_qs.filter(created_at__gt=participant.cleared_at)
     page = Paginator(messages_qs, 20).get_page(request.GET.get("page") or "last")
     Participant.objects.filter(pk=participant.pk).update(last_read_at=timezone.now())
+    bell.mark_read(request.user, key=notifications.bell_key(convo))
     others = convo.participants.exclude(pk=request.user.pk)
     return render(
         request, "messaging/conversation.html",

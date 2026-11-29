@@ -79,7 +79,7 @@ copied are skipped.
 The steps, in order:
 
 ```
-groups members forums topics posts attachments messages pages
+groups members forums topics posts polls attachments messages pages
 gallery downloads emoticons events reactions motd follows reads files recount
 ```
 

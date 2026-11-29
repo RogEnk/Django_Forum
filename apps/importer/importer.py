@@ -41,14 +41,21 @@ from apps.gallery.models import Comment as GalleryComment
 from apps.gallery.models import Image as GalleryImage
 from apps.pages import motd
 from apps.pages.models import MotdQuote, Page
+from apps.polls.models import Choice as PollChoice
+from apps.polls.models import Poll, Question as PollQuestion
+from apps.polls.models import Vote as PollVote
+from apps.polls.models import Voter as PollVoter
 
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .content import CMS_TAG_RE, birthday_from, ipb_datetime, clean_ip, from_unix, id_list, media_prefix, password_for, rewrite_html
+from .content import (
+    CMS_TAG_RE, birthday_from, clean_ip, from_unix, id_list, ipb_array, ipb_datetime, media_prefix, password_for,
+    rewrite_html,
+)
 
 STEPS = (
-    "groups", "members", "forums", "topics", "posts", "attachments", "messages", "pages",
+    "groups", "members", "forums", "topics", "posts", "polls", "attachments", "messages", "pages",
     "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "reads", "files", "recount",
 )
 
@@ -170,6 +177,7 @@ class Importer:
                     is_moderator=bool(row.get("g_is_supmod")),
                     can_use_messages=bool(row.get("g_use_pm", 1)) and row["g_id"] != guest_id,
                     can_use_chat=row["g_id"] != guest_id,
+                    can_view_members=bool(row.get("g_mem_info", 1)),
                     sort_order=i,
                 )
             )
@@ -177,7 +185,7 @@ class Importer:
             MemberGroup, objs, ["ipb_id"],
             ["name", "name_prefix", "name_suffix", "is_guest_group", "is_default", "is_admin",
              "is_moderator",
-             "can_use_messages", "sort_order"],
+             "can_use_messages", "can_view_members", "sort_order"],
         )
         self.done("groups", len(objs))
 
@@ -399,6 +407,150 @@ class Importer:
         self.done("posts", total)
         if skipped:
             self.log(f"  skipped {skipped} posts whose topic was not imported")
+
+    @staticmethod
+    def _keyed(value):
+        """IPB's PHP arrays come back as dicts (or lists when keyed 0, 1, 2...), in key order."""
+        if isinstance(value, list):
+            value = dict(enumerate(value))
+        if not isinstance(value, dict):
+            return []
+        def order(key):
+            return (0, int(key)) if str(key).lstrip("-").isdigit() else (1, str(key))
+        return [(str(k), value[k]) for k in sorted(value, key=order)]
+
+    def import_polls(self):
+        """Topic polls with their questions, choices and votes.
+
+        IPB 4 keeps polls in core_polls; a topic points at its poll with
+        forums_topics.poll_state. Each poll's "choices" column holds every
+        question with its choices and vote totals, and core_voters lists who
+        voted for what. Votes by members who weren't imported still count in
+        the totals. Imported polls are rebuilt on every run, so votes cast here
+        on an imported poll before the final import are replaced by IPB's.
+        """
+        if not self.src.has_table("core_polls"):
+            self.log("  no core_polls table, skipping")
+            return
+        users = self.user_map()
+        topic_ids = set(Topic.objects.values_list("pk", flat=True))
+        topic_titles = {}
+        poll_topic = {}
+        try:
+            rows = self.src.query("SELECT tid, title, poll_state FROM {t:forums_topics} WHERE poll_state IS NOT NULL")
+        except Exception:  # noqa: BLE001 - no poll_state column: polls carry their own tid
+            self.src.rollback()
+            rows = []
+        for row in rows:
+            try:
+                pid = int(row["poll_state"])
+            except (TypeError, ValueError):
+                continue  # IPB 3 left 'open'/'closed' here; those polls carry their own tid
+            if pid > 0 and row["tid"] in topic_ids:
+                poll_topic[pid] = row["tid"]
+                topic_titles[row["tid"]] = row.get("title") or ""
+
+        voters_by_poll = defaultdict(list)
+        if self.src.has_table("core_voters"):
+            for row in self.src.query("SELECT * FROM {t:core_voters}"):
+                if row.get("poll"):
+                    voters_by_poll[row["poll"]].append(row)
+
+        # Polls made here on imported topics stay; imported ones are rebuilt.
+        Poll.objects.filter(ipb_id__isnull=False).delete()
+        taken = set(Poll.objects.values_list("topic_id", flat=True))
+        polls = questions = votes = 0
+        skipped = 0
+        for row in self.src.query("SELECT * FROM {t:core_polls} ORDER BY pid"):
+            pid = row["pid"]
+            topic_id = poll_topic.get(pid) or (row.get("tid") if row.get("tid") in topic_ids else None)
+            if topic_id is None or topic_id in taken:
+                skipped += 1
+                continue
+            data = self._keyed(ipb_array(row.get("choices")))
+            if not data:
+                skipped += 1
+                continue
+            close_at = from_unix(row.get("poll_close_date")) if (row.get("poll_close_date") or 0) > 0 else None
+            poll = Poll.objects.create(
+                topic_id=topic_id, ipb_id=pid,
+                title=((row.get("poll_question") or "").strip() or topic_titles.get(topic_id)
+                       or Topic.objects.get(pk=topic_id).title)[:255],
+                created_at=from_unix(row.get("start_date")) or timezone.now(),
+                close_at=close_at,
+                is_closed=bool(row.get("poll_closed")),
+                public_votes=bool(row.get("poll_view_voters")),
+            )
+            taken.add(topic_id)
+            polls += 1
+            # (question key, choice key) -> Choice, and IPB's total for each.
+            choice_map, ipb_totals = {}, {}
+            for q_pos, (q_key, q_data) in enumerate(data):
+                if not isinstance(q_data, dict):
+                    continue
+                question = PollQuestion.objects.create(
+                    poll=poll, position=q_pos,
+                    text=(str(q_data.get("question") or "").strip() or poll.title)[:255],
+                    multiple=str(q_data.get("multi") or "0") not in ("0", "", "False"),
+                )
+                questions += 1
+                totals = dict(self._keyed(q_data.get("votes")))
+                for c_pos, (c_key, text) in enumerate(self._keyed(q_data.get("choice"))):
+                    choice = PollChoice.objects.create(
+                        question=question, position=c_pos, text=str(text or "").strip()[:255] or "-",
+                    )
+                    choice_map[(q_key, c_key)] = choice
+                    try:
+                        ipb_totals[choice.pk] = max(int(totals.get(c_key) or 0), 0)
+                    except (TypeError, ValueError):
+                        ipb_totals[choice.pk] = 0
+
+            counted = defaultdict(int)
+            known_voters = 0
+            seen_users = set()
+            for vrow in voters_by_poll.get(pid, []):
+                user_id = users.get(vrow.get("member_id"))
+                if not user_id or user_id in seen_users:
+                    continue
+                picked = []
+                for q_key, value in self._keyed(ipb_array(vrow.get("member_choices"))):
+                    values = value if isinstance(value, (list, dict)) else [value]
+                    if isinstance(values, dict):
+                        values = list(values.values())
+                    for c_key in values:
+                        choice = choice_map.get((q_key, str(c_key)))
+                        if choice and choice not in picked:
+                            picked.append(choice)
+                if not picked:
+                    continue
+                seen_users.add(user_id)
+                voter = PollVoter.objects.create(
+                    poll=poll, user_id=user_id, voted_at=from_unix(vrow.get("vote_date")) or poll.created_at,
+                )
+                PollVote.objects.bulk_create(PollVote(voter=voter, choice=c) for c in picked)
+                for c in picked:
+                    counted[c.pk] += 1
+                known_voters += 1
+                votes += len(picked)
+
+            # IPB's totals include voters whose accounts weren't imported.
+            extras = []
+            for choice in choice_map.values():
+                choice.extra_votes = max(ipb_totals.get(choice.pk, 0) - counted[choice.pk], 0)
+                if choice.extra_votes:
+                    extras.append(choice)
+            PollChoice.objects.bulk_update(extras, ["extra_votes"])
+            try:
+                total_voters = int(row.get("votes") or 0)
+            except (TypeError, ValueError):
+                total_voters = 0
+            if total_voters > known_voters:
+                poll.extra_voters = total_voters - known_voters
+                poll.save(update_fields=["extra_voters"])
+        self.done("polls", polls)
+        self.log(f"  poll questions: {questions}, votes: {votes}")
+        if skipped:
+            self.log(f"  skipped {skipped} polls whose topic wasn't imported (or already has a poll)")
 
     def import_attachments(self):
         users = self.user_map()

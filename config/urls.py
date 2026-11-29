@@ -23,11 +23,14 @@ def build_urlpatterns(prefix):
     site_urls = [
         path("admin/", admin.site.urls),
         path("messages/", include("apps.messaging.urls")),
+        path("notifications/", include("apps.notifications.urls")),
         path("gallery/", include("apps.gallery.urls")),
         path("files/", include("apps.downloads.urls")),
         path("calendar/", include("apps.events.urls")),
         path("donations/", include("apps.donations.urls")),
+        path("reports/", include("apps.reports.urls")),
         path("", include("apps.accounts.urls")),
+        path("", include("apps.polls.urls")),
         path("", include("apps.forums.urls")),
     ]
     if settings.SETUP_STAGE == "admin":

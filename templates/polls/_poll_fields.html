@@ -1,0 +1,23 @@
+{% comment %}The poll's fields, used on "Start a new topic" and on the poll's own page.{% endcomment %}
+{% load static %}
+<div class="poll-fields" data-poll-fields data-max="{{ poll_form.max_questions }}">
+  {% if poll_form.non_field_errors %}<div class="errorlist">{{ poll_form.non_field_errors }}</div>{% endif %}
+  <div>{{ poll_form.title.label_tag }}{{ poll_form.title }}{% if poll_form.title.help_text %}<span class="helptext">{{ poll_form.title.help_text }}</span>{% endif %}{{ poll_form.title.errors }}</div>
+  <div class="poll-questions" data-poll-questions>
+    {% for q in poll_form.question_rows %}
+    <fieldset class="poll-question-edit" data-poll-question>
+      <legend>Question <span data-poll-number>{{ forloop.counter }}</span></legend>
+      {% if q.errors %}<ul class="errorlist">{% for e in q.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      <div><label for="id_{{ q.prefix }}-text">Question</label>
+        <input type="text" id="id_{{ q.prefix }}-text" name="{{ q.prefix }}-text" value="{{ q.text }}" maxlength="255" placeholder="What do you want to ask?"></div>
+      <div><label for="id_{{ q.prefix }}-choices">Choices <span class="helptext">one per line</span></label>
+        <textarea id="id_{{ q.prefix }}-choices" name="{{ q.prefix }}-choices" rows="4" placeholder="Yes&#10;No">{{ q.choices }}</textarea></div>
+      <label class="check"><input type="checkbox" name="{{ q.prefix }}-multiple"{% if q.multiple %} checked{% endif %}> Members can pick more than one</label>
+    </fieldset>
+    {% endfor %}
+  </div>
+  <p><button type="button" class="button" data-poll-add>+ Add another question</button></p>
+  <div>{{ poll_form.close_at.label_tag }}{{ poll_form.close_at }}{% if poll_form.close_at.help_text %}<span class="helptext">{{ poll_form.close_at.help_text }}</span>{% endif %}{{ poll_form.close_at.errors }}</div>
+  <div><label class="check">{{ poll_form.public_votes }} {{ poll_form.public_votes.label }}</label></div>
+</div>
+<script src="{% static 'js/poll-form.js' %}" defer></script>

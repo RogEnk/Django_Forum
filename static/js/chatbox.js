@@ -138,6 +138,16 @@
       del.addEventListener("click", () => socket.send(JSON.stringify({ action: "delete", id: message.id })));
       item.append(del);
     }
+    // Members can report someone else's line to the moderators (report.js opens the form).
+    if (!canModerate && box.dataset.reportUrl && message.username !== box.dataset.me) {
+      const report = document.createElement("a");
+      report.className = "link chat-report";
+      report.href = box.dataset.reportUrl.replace(/\/0\/$/, `/${message.id}/`);
+      report.dataset.report = "";
+      report.textContent = "Report";
+      report.title = "Report this message to the moderators";
+      item.append(report);
+    }
     // Newest at the top, under the message box, as on the old forum.
     log.prepend(item);
     while (log.children.length > 100) log.lastElementChild.remove();

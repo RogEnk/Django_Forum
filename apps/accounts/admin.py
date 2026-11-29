@@ -8,8 +8,9 @@ from .models import MemberGroup, Rank, RankSet, ReputationLevel, User
 
 @admin.register(MemberGroup)
 class MemberGroupAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_default", "is_guest_group", "is_moderator", "is_admin", "can_use_messages", "can_use_chat")
-    list_editable = ("is_moderator", "is_admin", "can_use_messages", "can_use_chat")
+    list_display = ("name", "is_default", "is_guest_group", "is_moderator", "is_admin", "can_use_messages", "can_use_chat",
+                    "can_view_members")
+    list_editable = ("is_moderator", "is_admin", "can_use_messages", "can_use_chat", "can_view_members")
     search_fields = ("name",)
 
 

@@ -1,0 +1,17 @@
+<form method="post" action="{{ action }}" class="stacked report-form" data-report-form>
+  {% csrf_token %}
+  <fieldset class="report-reasons">
+    <legend>Why are you reporting this {{ kind_label }}{% if author_name %} by {{ author_name }}{% endif %}?</legend>
+    {% for choice in form.reason %}<label class="report-reason">{{ choice.tag }} {{ choice.choice_label }}</label>{% endfor %}
+  </fieldset>
+  <div>
+    <label for="{{ form.text.id_for_label }}">{{ form.text.label }}</label>
+    {{ form.text }}
+    <span class="helptext">Only moderators see your report.</span>
+  </div>
+  <p class="report-error" data-report-error hidden></p>
+  <div class="report-buttons">
+    <button type="submit" class="button primary">Send report</button>
+    <button type="button" class="button" data-report-cancel>Cancel</button>
+  </div>
+</form>

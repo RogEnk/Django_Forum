@@ -137,3 +137,51 @@ def ipb_datetime(value):
         except ValueError:
             return None
     return result if result.tzinfo else result.replace(tzinfo=UTC)
+
+
+def ipb_array(value):
+    """A PHP array IPB stored as JSON (IPB 4) or with PHP's serialize() (older rows)."""
+    if value is None or value == "":
+        return {}
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", "replace")
+    try:
+        import json
+
+        return json.loads(value)
+    except ValueError:
+        pass
+    try:
+        result, _ = _php_value(value.encode("utf-8"), 0)
+        return result
+    except (ValueError, IndexError):
+        return {}
+
+
+def _php_value(data, i):
+    """Parse one value of PHP serialize() output from bytes ``data`` at ``i``."""
+    kind = data[i:i + 1]
+    if kind == b"N":
+        return None, i + 2
+    end = data.index(b";", i) if kind in (b"i", b"d", b"b") else None
+    if kind == b"i":
+        return int(data[i + 2:end]), end + 1
+    if kind == b"d":
+        return float(data[i + 2:end]), end + 1
+    if kind == b"b":
+        return data[i + 2:end] == b"1", end + 1
+    if kind == b"s":
+        colon = data.index(b":", i + 2)
+        length = int(data[i + 2:colon])
+        start = colon + 2  # past :"
+        return data[start:start + length].decode("utf-8", "replace"), start + length + 2
+    if kind == b"a":
+        colon = data.index(b":", i + 2)
+        count = int(data[i + 2:colon])
+        i = colon + 2  # past :{
+        result = {}
+        for _ in range(count):
+            key, i = _php_value(data, i)
+            result[key], i = _php_value(data, i)
+        return result, i + 1  # past }
+    raise ValueError(f"unsupported PHP value at {i}")

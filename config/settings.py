@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "channels",
     "apps.accounts",
     "apps.forums",
+    "apps.polls",
     "apps.messaging",
     "apps.chat",
     "apps.importer",
@@ -82,6 +83,8 @@ INSTALLED_APPS = [
     "apps.addons",
     "apps.setup",
     "apps.donations",
+    "apps.notifications",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -113,7 +116,9 @@ TEMPLATES = [
                 "apps.pages.context_processors.nav_pages",
                 "apps.messaging.context_processors.unread_messages",
                 "apps.forums.context_processors.missed_reactions",
+                "apps.notifications.context_processors.notification_bell",
                 "apps.donations.context_processors.sandbox_donations",
+                "apps.reports.context_processors.open_reports",
             ],
         },
     },

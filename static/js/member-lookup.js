@@ -1,6 +1,8 @@
 // Suggests member names while typing in a "names, separated by commas" box
 // (any input with data-member-lookup="<lookup url>"). Picking a name finishes
-// the one being typed and adds ", " so the next can follow.
+// the one being typed and adds ", " so the next can follow. With
+// data-member-lookup-open, it's a single-name search box instead: picking a
+// name opens that member's profile, and Enter alone still submits the form.
 (function () {
   "use strict";
   var DELAY = 150;
@@ -8,6 +10,7 @@
 
   function setup(input) {
     var url = input.dataset.memberLookup;
+    var opens = "memberLookupOpen" in input.dataset;
     var id = "member-lookup-" + (++counter);
     var wrap = document.createElement("div");
     wrap.className = "member-lookup";
@@ -24,7 +27,7 @@
     input.setAttribute("aria-controls", id);
     input.setAttribute("aria-expanded", "false");
 
-    var timer = null, active = -1, names = [], asked = 0;
+    var timer = null, active = -1, names = [], urls = [], asked = 0;
 
     // The name being typed: everything after the last comma before the caret.
     function current() {
@@ -55,6 +58,10 @@
     }
 
     function pick(name) {
+      if (opens) {
+        var to = urls[names.indexOf(name)];
+        if (to) { close(); window.location.href = to; return; }
+      }
       var part = current();
       var end = input.value.indexOf(",", input.selectionStart);
       var after = end === -1 ? "" : input.value.slice(end + 1).replace(/^\s*/, "");
@@ -72,6 +79,7 @@
       members = members.filter(function (m) { return taken.indexOf(m.name.toLowerCase()) === -1 || m.name.toLowerCase() === current().text.toLowerCase(); });
       list.innerHTML = "";
       names = members.map(function (m) { return m.name; });
+      urls = members.map(function (m) { return m.url; });
       if (!members.length) return close();
       members.forEach(function (m, i) {
         var li = document.createElement("li");
@@ -92,7 +100,7 @@
       });
       list.hidden = false;
       input.setAttribute("aria-expanded", "true");
-      highlight(0);
+      if (!opens) highlight(0);
     }
 
     function lookup() {

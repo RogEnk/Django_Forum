@@ -6,7 +6,7 @@
 {% block content %}
 <div class="with-sidebar">
   <div class="main-col">
-    <section id="chatbox" class="box chatbox" data-ws-path="{% url 'forums:index' %}ws/chat/" data-can-post="{% if user.is_authenticated %}1{% endif %}" data-avatar-placeholder="{% static 'img/avatar-placeholder.svg' %}">
+    <section id="chatbox" class="box chatbox" data-ws-path="{% url 'forums:index' %}ws/chat/" data-can-post="{% if user.is_authenticated %}1{% endif %}"{% if user.is_authenticated %} data-me="{{ user.username }}" data-report-url="{% url 'reports:new' 'chat' 0 %}"{% endif %} data-avatar-placeholder="{% static 'img/avatar-placeholder.svg' %}">
       <h2 class="box-title accent">Chatbox</h2>
       {% if user.is_authenticated %}
       <form class="chat-form">

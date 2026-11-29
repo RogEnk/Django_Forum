@@ -5,6 +5,8 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import JsonResponse
@@ -19,7 +21,7 @@ from apps.donations.supporters import supporter_ids
 from apps.forums.services import client_ip
 from apps.pages import site_settings
 
-from . import confirmation, ranks
+from . import confirmation, members, ranks
 from .forms import ProfileForm, RegistrationForm, ResendConfirmationForm
 from .models import MemberGroup, User
 from .themes import COOKIE, THEMES
@@ -103,6 +105,25 @@ def profile(request, pk, slug=None):
     return render(request, "accounts/profile.html", {
         "member": member, "page": page,
         "sandbox_supporter": member.pk in supporter_ids([member.pk]) if member.show_supporter_badge else False,
+    })
+
+
+def member_list(request):
+    """Browse and search members, with filters and sorting (see members.py)."""
+    if not members.can_view(request.user):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        raise PermissionDenied("You can't see the member list.")
+    picked = members.clean(request.GET)
+    page = Paginator(members.search(picked), members.PER_PAGE).get_page(request.GET.get("page"))
+    ranks.annotate(page.object_list)
+    return render(request, "accounts/member_list.html", {
+        "page": page, "picked": picked,
+        "filtered": any(picked[k] for k in ("q", "group", "joined", "active", "posts")),
+        "groups": members.groups(), "sorts": [(k, label) for k, (label, _) in members.SORTS.items()],
+        "joined_choices": [(k, label) for k, (label, _) in members.JOINED.items()],
+        "active_choices": [(k, label) for k, (label, _) in members.ACTIVE.items()],
+        "posts_choices": list(members.POSTS.items()),
     })
 
 

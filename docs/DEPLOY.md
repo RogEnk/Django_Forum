@@ -33,24 +33,48 @@ Apache keeps handling HTTPS and certificates. Any panel that lets you add
 Apache directives to a site works too (on Virtualmin: Web Configuration >
 Edit Directives).
 
-The examples use a Linux user named `forum` with the code in
-`/home/forum/forums`. Use whichever user and folder you like.
+Choose an existing, non-root Linux account to run the forum; it does not have
+to be named `forum`. The examples use `~/forums` for the checkout, where `~`
+means that account's actual home directory. If you choose another folder,
+adjust the commands and paths. Other examples using `/home/USER` also need
+the account's actual home path, which may be elsewhere. This Linux account is
+separate from the forum's web admin account.
 
 ## 1. Install podman and get the code (once)
 
 As root, install podman (Debian/Ubuntu: `apt install podman podman-compose uidmap`;
-Rocky/Alma: `dnf install podman podman-compose shadow-utils`) and let the
-user run it rootless:
+Rocky/Alma: `dnf install podman podman-compose shadow-utils`). Enter the
+actual Linux username that will run the forum:
 
 ```sh
-grep forum /etc/subuid /etc/subgid || usermod --add-subuids 100000-165535 --add-subgids 100000-165535 forum
-usermod -s /bin/bash forum      # hosting panels often create users with no shell
-loginctl enable-linger forum    # containers keep running when logged out
+printf 'Linux username for the forum: '
+read -r FORUM_USER
+id "$FORUM_USER"
+getent passwd "$FORUM_USER"
 ```
 
-Sign in as `forum` with a real login session. `su - forum` doesn't create
-one, and podman then fails with `XDG_RUNTIME_DIR` or "user bus" errors. Use
-`machinectl shell forum@` from root, or `ssh forum@localhost`.
+If `id` fails, stop and choose an existing account. Check its home directory
+in the `getent` output, and check its subordinate UID and GID allocations:
+
+```sh
+awk -F: -v user="$FORUM_USER" '$1 == user {print FILENAME ":" $0}' /etc/subuid /etc/subgid
+```
+
+If either allocation is missing, configure non-overlapping subordinate ranges
+for this account using your distribution's rootless podman instructions; do
+not reuse a range already assigned to another user. If needed, give the
+account a login shell, then enable lingering:
+
+```sh
+usermod -s /bin/bash "$FORUM_USER"   # only if this account needs a login shell
+loginctl enable-linger "$FORUM_USER" # containers keep running when logged out
+```
+
+Sign in as the chosen user with a real login session. `su - USERNAME` doesn't
+create one, and podman then fails with `XDG_RUNTIME_DIR` or "user bus" errors.
+From the same root shell, use `machinectl shell "$FORUM_USER@"` or
+`ssh "$FORUM_USER@localhost"`. The remaining `~` paths assume this user's
+login session.
 
 ```sh
 podman info --format '{{.Host.Security.Rootless}}'   # should print: true
@@ -170,7 +194,8 @@ Notes:
 ## 3. Put it on the web
 
 Add the directives from `deploy/apache.conf` to your site's HTTPS virtual
-host, changing `/home/forum/forums` to your folder, and reload Apache. Then
+host, replacing the example `/home/forum/forums` paths in that file with the
+actual checkout path, and reload Apache. Then
 open `https://example.com/forums/` and sign in.
 
 In the admin (`/forums/admin/`):
@@ -188,10 +213,12 @@ In the admin (`/forums/admin/`):
 
 Run `./scripts/backup.sh` once, then test a restore with
 `./scripts/restore.sh backups/db_<date>.dump backups/media_<date>.tar.gz`.
-Add the nightly job with `crontab -e`:
+As the chosen Linux user, run `pwd` in the checkout to find its absolute
+path, then add the nightly job with `crontab -e`. Replace
+`/ABSOLUTE/PATH/TO/forums` with that path before saving:
 
 ```
-30 3 * * * cd /home/forum/forums && ./scripts/backup.sh >> backups/backup.log 2>&1
+30 3 * * * cd /ABSOLUTE/PATH/TO/forums && ./scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
 Also copy `backups/` off the server regularly.
@@ -201,10 +228,11 @@ secure backup and restore plan; the database backup alone is not enough.
 See [Donation administration](admin-guide.md#donation-administration).
 
 Add the hourly job that emails daily and weekly digests of followed topics
-and private messages (see "Following topics" below) to the same crontab:
+and private messages (see "Following topics" below) to the same crontab,
+again substituting the actual checkout path:
 
 ```
-7 * * * * cd /home/forum/forums && ./scripts/send-digests.sh >> data/digests.log 2>&1
+7 * * * * cd /ABSOLUTE/PATH/TO/forums && ./scripts/send-digests.sh >> data/digests.log 2>&1
 ```
 
 ## Updating the forum later

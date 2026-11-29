@@ -8,6 +8,12 @@
 <form method="post" class="stacked">
   {% csrf_token %}
   {{ form.as_div }}
+  {% if poll_form %}
+  <details class="poll-details"{% if poll_form.has_poll %} open{% endif %}>
+    <summary>Add a poll</summary>
+    {% include "polls/_poll_fields.html" %}
+  </details>
+  {% endif %}
   <button type="submit" class="button primary">Save</button>
 </form>
 {% endblock %}

@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.text import Truncator
 
+from apps.notifications import services as bell
 from apps.pages import site_settings
 
 from . import permissions
@@ -167,6 +168,34 @@ def _common(user):
         "SITE_NAME": site_settings.get().SITE_NAME,
         "manage_url": absolute(reverse("forums:followed")),
     }
+
+
+# The notification bell --------------------------------------------------------
+
+def bell_key(topic):
+    return f"topic:{topic.pk}"
+
+
+def bell_reply(post):
+    """A line in the bell for everyone following the topic, however often they get emails.
+
+    Unread replies to one topic are one line ("bob replied to Jokes +2 more"),
+    linking to the first of them; opening the topic marks it read.
+    """
+    topic = post.topic
+    if post.is_hidden or topic.is_hidden:
+        return 0
+    subs = TopicSubscription.objects.filter(topic=topic).exclude(user_id=post.author_id).select_related("user")
+    sent = 0
+    for sub in subs:
+        if not sub.user.is_active or not permissions.can(sub.user, "read", topic.forum):
+            continue
+        bell.notify(
+            sub.user, "reply", "replied to", post.get_absolute_url(),
+            where=topic.title, actor=post.author, key=bell_key(topic),
+        )
+        sent += 1
+    return sent
 
 
 # Immediate emails -----------------------------------------------------------

@@ -47,10 +47,12 @@ class ReactionNotificationTests(TransactionTestCase):
         self.assertEqual(note["reaction"], "Haha")
         self.assertEqual(note["topic"], "Jokes")
         self.assertEqual(note["url"], self.post.get_absolute_url())
+        self.assertEqual(await author.receive_json_from(), {"type": "bell", "count": 1})  # the bell's count
         self.assertTrue(await other.receive_nothing())  # only the author hears about it
         await sync_to_async(self.alice.refresh_from_db)()
         self.assertIsNotNone(self.alice.reactions_seen_at)  # so it won't pop up again on the next page
-        await sync_to_async(self.react_as_bob)()  # taking it back sends nothing
+        await sync_to_async(self.react_as_bob)()  # taking it back: no pop-up, just the bell going down
+        self.assertEqual(await author.receive_json_from(), {"type": "bell", "count": 0})
         self.assertTrue(await author.receive_nothing())
         await author.disconnect()
         await other.disconnect()

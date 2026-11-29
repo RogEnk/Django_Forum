@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Merge topic{% endblock %}
+
+{% block content %}
+<nav class="crumbs"><a href="{% url 'forums:index' %}">Forums</a> <span>›</span> <a href="{{ topic.forum.get_absolute_url }}">{{ topic.forum.name }}</a> <span>›</span> <a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a></nav>
+<h1>Merge “{{ topic.title }}”</h1>
+<form method="post" class="stacked">
+  {% csrf_token %}
+  <p class="muted">All {{ topic.reply_count|add:1 }} post{{ topic.reply_count|add:1|pluralize }} of this topic move into the topic you pick, in date order. This topic's address will lead there afterwards, and its followers will follow the merged topic.</p>
+  {% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}
+  <div>
+    <label for="merge-target">Merge into</label>
+    <input type="text" id="merge-target" name="target" value="{{ target_text }}" required placeholder="Paste the other topic's link, or its number">
+    <span class="helptext">Open the other topic and copy its address from the browser.</span>
+  </div>
+  <div class="check">
+    <label><input type="radio" name="title" value="other" checked> Keep the other topic's title</label>
+    <label><input type="radio" name="title" value="this"> Use this topic's title: “{{ topic.title }}”</label>
+  </div>
+  <button type="submit" class="button primary">Merge topics</button>
+  <a href="{{ topic.get_absolute_url }}">Cancel</a>
+</form>
+{% endblock %}

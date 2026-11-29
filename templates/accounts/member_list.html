@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load static forum_tags media_tags %}
+{% block title %}Members{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Members</h1>
+    <p class="muted">{{ page.paginator.count }} member{{ page.paginator.count|pluralize }}{% if filtered %} found{% endif %}</p>
+  </div>
+</div>
+<form method="get" class="member-filters box padded" role="search">
+  <label class="member-name">Name
+    <input type="search" name="q" value="{{ picked.q }}" placeholder="Search by name" autocomplete="off"{% if user.is_authenticated %} data-member-lookup="{% url 'accounts:mention_lookup' %}" data-member-lookup-open{% endif %}>
+  </label>
+  <label>Group
+    <select name="group">
+      <option value="">Any group</option>
+      {% for g in groups %}<option value="{{ g.pk }}"{% if picked.group == g.pk|stringformat:"s" %} selected{% endif %}>{{ g.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Joined
+    <select name="joined">
+      <option value="">Any time</option>
+      {% for key, label in joined_choices %}<option value="{{ key }}"{% if picked.joined == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Last active
+    <select name="active">
+      <option value="">Any time</option>
+      {% for key, label in active_choices %}<option value="{{ key }}"{% if picked.active == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Posts
+    <select name="posts">
+      <option value="">Any</option>
+      {% for key, label in posts_choices %}<option value="{{ key }}"{% if picked.posts == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sort by
+    <select name="sort">
+      {% for key, label in sorts %}<option value="{{ key }}"{% if picked.sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="member-filter-buttons">
+    <button type="submit" class="button primary">Show</button>
+    {% if filtered or picked.sort != "name" %}<a class="button" href="{% url 'accounts:member_list' %}">Clear</a>{% endif %}
+  </div>
+</form>
+<section class="box">
+  <ol class="rows member-rows">
+  {% for member in page %}
+    <li class="row member-row">
+      <a class="member-pic" href="{{ member.get_absolute_url }}">{% avatar member "avatar" %}</a>
+      <div class="row-main">
+        <h3 class="row-title"><a href="{{ member.get_absolute_url }}">{{ member.username }}</a></h3>
+        {% if member.primary_group %}{% with color=member.primary_group|group_color %}<div class="member-group"{% if color %} style="color: {{ color }}"{% endif %}>{{ member.primary_group.name }}</div>{% endwith %}{% endif %}
+        {% include "accounts/_rank.html" %}
+        {% if member.title %}<div class="muted member-title">{{ member.title }}</div>{% endif %}
+      </div>
+      <dl class="member-stats">
+        <div><dt>Posts</dt><dd>{{ member.post_count }}</dd></div>
+        <div><dt>Joined</dt><dd>{{ member.date_joined|date:"M j, Y" }}</dd></div>
+        <div><dt>Last active</dt><dd>{% if member.last_activity %}{{ member.last_activity|timesince }} ago{% else %}Never{% endif %}</dd></div>
+      </dl>
+      <div class="member-rep">{% include "accounts/_reputation.html" %}</div>
+    </li>
+  {% empty %}
+    <li class="row padded muted">No members match.{% if filtered %} <a href="{% url 'accounts:member_list' %}">Show everyone</a>{% endif %}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% if page.has_other_pages %}
+<nav class="pagination">
+  {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/member-lookup.js' %}"></script>
+<script>
+  // Choosing a filter or sort shows the result straight away.
+  document.querySelectorAll(".member-filters select").forEach(function (select) {
+    select.addEventListener("change", function () { select.form.submit(); });
+  });
+</script>{% endblock %}

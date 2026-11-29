@@ -1,0 +1,76 @@
+{% if poll %}
+<section class="box poll" id="poll">
+  <h2 class="box-title accent"><span class="poll-label">Poll</span> {{ poll.title }}</h2>
+  <div class="poll-body">
+    <p class="muted poll-status">
+      {{ voter_count }} member{{ voter_count|pluralize }} voted
+      {% if poll.is_open %}{% if poll.close_at %} · voting closes {{ poll.close_at|date:"M j, Y g:i A" }}{% endif %}
+      {% else %} · <span class="badge lock">Closed</span>{% if poll.has_closed_by_date %} {{ poll.close_at|date:"M j, Y" }}{% endif %}{% endif %}
+      {% if poll.public_votes %} · votes are public{% endif %}
+    </p>
+    {% if show_results %}
+      {% for question in questions %}
+      <div class="poll-question">
+        <h3>{{ question.text }}</h3>
+        <ol class="poll-results">
+          {% for choice in question.choice_list %}
+          <li class="{% if choice.picked %}picked{% endif %}{% if choice.is_top %} top{% endif %}">
+            <div class="poll-choice-line">
+              <span class="poll-choice-text">{{ choice.text }}{% if choice.picked %} <span class="poll-mine" title="Your vote">✓ your vote</span>{% endif %}</span>
+              <span class="poll-count">{{ choice.count }} · {{ choice.percent }}%</span>
+            </div>
+            <div class="poll-bar" role="img" aria-label="{{ choice.percent }}%"><span style="width: {{ choice.percent }}%"></span></div>
+            {% if poll.public_votes and choice.voter_list %}
+            <details class="poll-voters">
+              <summary>Who voted ({{ choice.voter_list|length }})</summary>
+              {% for member in choice.voter_list %}<a href="{{ member.get_absolute_url }}">{{ member.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+            </details>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% endfor %}
+      {% if can_vote %}<p><a href="{{ topic.get_absolute_url }}#poll">Back to voting</a></p>{% endif %}
+      {% if not user.is_authenticated and poll.is_open %}<p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a> to vote.</p>{% endif %}
+    {% else %}
+      <form method="post" action="{% url 'polls:vote' topic.pk %}" class="poll-vote">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+        {% for question in questions %}
+        <fieldset class="poll-question">
+          <legend>{{ question.text }}{% if question.multiple %} <span class="muted">(pick any)</span>{% endif %}</legend>
+          {% for choice in question.choice_list %}
+          <label class="poll-option"><input type="{{ question.multiple|yesno:'checkbox,radio' }}" name="q{{ question.pk }}" value="{{ choice.pk }}"{% if not question.multiple %} required{% endif %}> {{ choice.text }}</label>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+        <div class="poll-actions">
+          <button type="submit" class="button primary">Vote</button>
+          <a href="?results=1#poll">Show results</a>
+        </div>
+      </form>
+    {% endif %}
+    {% if can_withdraw or can_manage %}
+    <div class="poll-actions poll-manage">
+      {% if can_withdraw %}
+      <form method="post" action="{% url 'polls:manage' topic.pk %}" class="inline">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+        <button class="link" name="action" value="withdraw">Change my vote</button>
+      </form>
+      {% endif %}
+      {% if can_manage %}
+      <a href="{% url 'polls:edit' topic.pk %}">Edit poll</a>
+      <form method="post" action="{% url 'polls:manage' topic.pk %}" class="inline">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+        {% if poll.is_open %}<button class="link" name="action" value="close">Close poll</button>
+        {% else %}<button class="link" name="action" value="reopen">Reopen poll</button>{% endif %}
+        <button class="link danger" name="action" value="delete" onclick="return confirm('Delete this poll and all its votes?')">Delete poll</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% elif can_add %}
+<p class="poll-add"><a href="{% url 'polls:edit' topic.pk %}">+ Add a poll to this topic</a></p>
+{% endif %}

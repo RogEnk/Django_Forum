@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import F, Prefetch, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -20,15 +20,18 @@ from apps.donations.supporters import supporter_ids
 from apps.gallery.permissions import visible_images
 from apps.pages import motd
 from apps.pages.models import MotdQuote, SidebarBlock
+from apps.polls import services as poll_services
+from apps.polls.forms import PollForm
 
 from django.template.defaultfilters import filesizeformat
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.downloads import sending
+from apps.notifications import services as bell
 
-from . import attachments, collapsed, permissions, quotes, reactions, services, subscriptions, unread
+from . import attachments, collapsed, merging, permissions, quotes, reactions, services, subscriptions, unread
 from .forms import PostForm, TopicForm
-from .models import Attachment, Forum, Post, Reaction, Topic, TopicSubscription
+from .models import Attachment, Forum, Post, Reaction, Topic, TopicRedirect, TopicSubscription
 
 TOPICS_PER_PAGE = 30
 POSTS_PER_PAGE = 20
@@ -113,7 +116,7 @@ def forum_detail(request, pk, slug=None, page_number=None):
     forum = get_object_or_404(Forum, pk=pk)
     if not permissions.can(request.user, "view", forum):
         raise Http404
-    topics = forum.topics.filter(is_hidden=False).select_related("author")
+    topics = forum.topics.filter(is_hidden=False).select_related("author", "poll")
     page = Paginator(topics, TOPICS_PER_PAGE).get_page(page_number or request.GET.get("page"))
     subforums = list(permissions.forums_where(request.user, "view").filter(parent=forum))
     tracker = unread.Tracker(request.user)
@@ -140,7 +143,12 @@ def forum_detail(request, pk, slug=None, page_number=None):
 
 
 def topic_detail(request, pk, slug=None, page_number=None):
-    topic = get_object_or_404(Topic.objects.select_related("forum"), pk=pk)
+    topic = Topic.objects.select_related("forum").filter(pk=pk).first()
+    if topic is None:
+        # A topic merged into another: its old links lead there.
+        moved = get_object_or_404(TopicRedirect.objects.select_related("topic"), old_topic_id=pk)
+        query = request.GET.urlencode()
+        return redirect(moved.topic.get_absolute_url() + (f"?{query}" if query else ""), permanent=True)
     if not permissions.can(request.user, "read", topic.forum):
         raise Http404
     if topic.is_hidden and not (
@@ -174,6 +182,11 @@ def topic_detail(request, pk, slug=None, page_number=None):
             before = posts.filter(created_at__lt=target.created_at).count()
             page = before // POSTS_PER_PAGE + 1
             return redirect(f"{topic.get_absolute_url()}?page={page}#post-{target.pk}")
+        moved = Post.objects.select_related("topic__forum").filter(pk=int(comment)).exclude(topic=topic).first()
+        if moved and permissions.can(request.user, "read", moved.topic.forum) and (
+                is_mod or not (moved.is_hidden or moved.topic.is_hidden)):
+            # Split or moved into another topic since the link was made.
+            return redirect(moved.get_absolute_url())
 
     page = Paginator(posts, POSTS_PER_PAGE).get_page(page_number or request.GET.get("page"))
     if not request.GET.get("page") and not page_number:
@@ -195,6 +208,7 @@ def topic_detail(request, pk, slug=None, page_number=None):
         subscription = TopicSubscription.objects.filter(user=request.user, topic=topic).first()
         if subscription:
             subscriptions.mark_seen(request.user, topic)
+        bell.mark_read(request.user, key=subscriptions.bell_key(topic))
     return render(
         request,
         "forums/topic.html",
@@ -249,6 +263,8 @@ def react(request, pk):
         raise PermissionDenied
     if reactions.toggle(post, request.user, reaction):
         reactions.notify_author(post, request.user, reaction)
+    else:
+        reactions.withdraw(post, request.user)
     if request.headers.get("X-Requested-With") == "fetch":
         reactions.annotate([post], request.user)
         return render(request, "forums/_reactions.html", {"post": post})
@@ -439,13 +455,20 @@ def new_topic(request, pk):
     if forum.is_category or not permissions.can(request.user, "start_topics", forum):
         raise PermissionDenied
     form = with_uploads(TopicForm(request.POST or None), request.user, forum)
-    if request.method == "POST" and form.is_valid():
-        topic = services.create_topic(
-            forum, request.user, form.cleaned_data["title"], form.cleaned_data["content"],
-            ip=services.client_ip(request),
-        )
+    # An optional poll, filled in under "Add a poll".
+    poll_form = PollForm(request.POST or None, prefix="poll")
+    if request.method == "POST" and form.is_valid() and poll_form.is_valid():
+        with transaction.atomic():
+            topic = services.create_topic(
+                forum, request.user, form.cleaned_data["title"], form.cleaned_data["content"],
+                ip=services.client_ip(request),
+            )
+            if poll_form.has_poll:
+                poll_services.save_poll(topic, poll_form.cleaned_data)
         return redirect(topic)
-    return render(request, "forums/post_form.html", {"form": form, "forum": forum, "title": "Start a new topic"})
+    return render(request, "forums/post_form.html", {
+        "form": form, "forum": forum, "title": "Start a new topic", "poll_form": poll_form,
+    })
 
 
 @login_required
@@ -537,6 +560,87 @@ def moderate_post(request, pk):
     else:
         messages.success(request, f"Post {action_label(action)}.")
     return redirect(post.topic)
+
+
+def _moderator(request):
+    if not (request.user.is_authenticated and request.user.is_forum_moderator):
+        raise PermissionDenied
+
+
+def _post_ids(values):
+    ids = []
+    for value in values:
+        ids.extend(int(v) for v in str(value).split(",") if v.strip().isdigit())
+    return ids
+
+
+@login_required
+def merge_topic(request, pk):
+    """Merge this topic's posts into another topic, which keeps going."""
+    _moderator(request)
+    topic = get_object_or_404(Topic.objects.select_related("forum"), pk=pk)
+    target_text = request.POST.get("target", request.GET.get("target", ""))
+    error = None
+    if request.method == "POST":
+        target = merging.find_topic(target_text)
+        if target is None:
+            error = "Couldn't find that topic. Paste its link or its number."
+        else:
+            title = topic.title if request.POST.get("title") == "this" else None
+            try:
+                merged = merging.merge_topics(topic, target, title=title)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                messages.success(request, f"Merged “{topic.title}” into this topic.")
+                return redirect(merged)
+    return render(request, "forums/merge.html", {"topic": topic, "target_text": target_text, "error": error})
+
+
+@login_required
+def move_posts(request, pk):
+    """Split selected posts into a new topic, or move them into another topic."""
+    _moderator(request)
+    if request.method != "POST":
+        raise PermissionDenied
+    topic = get_object_or_404(Topic.objects.select_related("forum"), pk=pk)
+    ids = _post_ids(request.POST.getlist("posts"))
+    posts = list(topic.posts.filter(pk__in=ids).select_related("author"))
+    if not posts:
+        messages.error(request, "Select the posts to move first.")
+        return redirect(topic)
+    mode = request.POST.get("mode", "new")
+    error = None
+    if request.POST.get("confirm"):
+        target = forum = None
+        title = request.POST.get("title", "")
+        if mode == "existing":
+            target = merging.find_topic(request.POST.get("target"))
+            if target is None:
+                error = "Couldn't find that topic. Paste its link or its number."
+        else:
+            forum = Forum.objects.filter(pk=request.POST.get("forum") or 0).first()
+        if error is None:
+            try:
+                moved_to = merging.move_posts(topic, [p.pk for p in posts], target=target, title=title, forum=forum)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                count = len(posts)
+                messages.success(request, f"Moved {count} post{'s' if count != 1 else ''} to this topic.")
+                return redirect(moved_to)
+    return render(request, "forums/move_posts.html", {
+        "topic": topic,
+        "posts": posts,
+        "post_ids": ",".join(str(p.pk) for p in posts),
+        "mode": mode,
+        "forums": Forum.objects.filter(is_category=False),
+        "forum_id": str(request.POST.get("forum") or topic.forum_id),
+        "title": request.POST.get("title", ""),
+        "target_text": request.POST.get("target", ""),
+        "all_posts": len(posts) == topic.posts.count(),
+        "error": error,
+    })
 
 
 @moderator_required

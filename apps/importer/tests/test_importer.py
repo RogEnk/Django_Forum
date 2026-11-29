@@ -176,6 +176,30 @@ class ImporterTests(TestCase):
         self.assertEqual(chat.last_post_id, 103)
         self.assertEqual(Topic.objects.get(pk=10).reply_count, 1)
 
+    def test_polls(self):
+        from apps.polls.models import Poll
+        from apps.polls.services import results
+
+        self.assertEqual(Poll.objects.count(), 2)
+        poll = Poll.objects.get(ipb_id=1)
+        self.assertEqual((poll.topic_id, poll.title, poll.public_votes, poll.is_open), (10, "Best plane?", True, True))
+        data = results(poll)
+        # Ada and Alice were imported; the third voter only counts in the totals.
+        self.assertEqual(data["voter_count"], 3)
+        fighter, eras = data["questions"]
+        self.assertFalse(fighter.multiple)
+        self.assertTrue(eras.multiple)
+        self.assertEqual([(c.text, c.count) for c in fighter.choice_list], [("Spitfire", 2), ("Mustang", 1)])
+        self.assertEqual([c.count for c in eras.choice_list], [1, 2, 0])
+        self.assertEqual([u.username.lower() for u in fighter.choice_list[0].voter_list], ["ada"])
+        old = Poll.objects.get(ipb_id=2)
+        self.assertEqual((old.topic_id, old.title, old.is_closed), (11, "Locked topic", True))
+        self.assertEqual([c.text for c in old.questions.get().choices.all()], ["Yes", "No"])
+        # Re-running rebuilds the same polls.
+        self.importer.run(["polls"])
+        self.assertEqual(Poll.objects.count(), 2)
+        self.assertEqual(results(Poll.objects.get(ipb_id=1))["voter_count"], 3)
+
     def test_rerun_is_idempotent(self):
         Post.objects.filter(pk=100).update(content="changed")
         self.importer.run()

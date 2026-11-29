@@ -55,7 +55,9 @@ simply don't appear.
 - **Search** across post text and topic titles (PostgreSQL full-text search,
   with a simple fallback on SQLite), limited to what the member may read.
 - **Moderation:** moderators pin, lock, hide, move or delete topics, and hide
-  or delete single posts, right from the topic page.
+  or delete single posts, right from the topic page. They can also merge two
+  topics, split ticked posts off into a new topic, or move them into another
+  topic. Old links to merged topics and moved posts still lead to them.
 
 Who may see, read, start topics, reply, upload and download is set per forum
 and per member group. See [Member groups and permissions](admin-guide.md#member-groups-and-permissions).

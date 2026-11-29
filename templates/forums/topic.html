@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load forum_tags media_tags %}
+{% load forum_tags media_tags poll_tags %}
 
 {% block title %}{{ topic.title }}{% endblock %}
 
@@ -29,9 +29,12 @@
     {% csrf_token %}
     <select name="forum" aria-label="Move to forum">{% for f in move_targets %}<option value="{{ f.pk }}">{{ f.name }}</option>{% endfor %}</select>
     <button class="button" name="action" value="move">Move</button>
+    <a class="button" href="{% url 'forums:merge_topic' topic.pk %}">Merge into another topic…</a>
   </form>
+  <p class="muted mod-hint">To split posts off or move them to another topic, tick them with the boxes beside their dates.</p>
 </details>
 {% endif %}
+{% if page.number == 1 %}{% topic_poll topic %}{% endif %}
 {% include "forums/_pagination.html" %}
 {% for post in page %}
 <article class="post{% if post.is_hidden %} hidden-post{% endif %}" id="post-{{ post.pk }}" data-post="{{ post.pk }}">
@@ -52,10 +55,12 @@
   </aside>
   <div class="post-main">
     <header class="muted">
+      {% if is_mod %}<label class="post-select" title="Select to split or move"><input type="checkbox" data-select-post="{{ post.pk }}" aria-label="Select this post"></label>{% endif %}
       <a href="#post-{{ post.pk }}" title="{{ post.created_at|date:'M j, Y g:i A' }}">Posted {{ post.created_at|date:"F j, Y" }}</a>
       {% if post.edited_at %} · edited {{ post.edited_at|date:"M j, Y" }}{% if post.edited_by_name %} by {{ post.edited_by_name }}{% endif %}{% endif %}
       {% if post.can_edit %} · <a href="{% url 'forums:edit_post' post.pk %}">Edit</a>{% endif %}
       {% if post.is_hidden %} · <span class="badge">Hidden</span>{% endif %}
+      {% if user.is_authenticated and post.author_id != user.pk and not post.is_hidden %} · <a class="report-link-inline" href="{% url 'reports:new' 'post' post.pk %}" data-report rel="nofollow" title="Report this post to the moderators">Report</a>{% endif %}
       {% if is_mod and not post.is_first_post %}
       <form method="post" action="{% url 'forums:moderate_post' post.pk %}" class="inline">
         {% csrf_token %} ·
@@ -99,6 +104,16 @@
 {% elif topic.is_locked %}
 <p class="muted">This topic is locked.</p>
 {% endif %}
+{% if is_mod %}
+<form method="post" action="{% url 'forums:move_posts' topic.pk %}" class="multiquote-bar select-bar" id="select-bar" hidden>
+  {% csrf_token %}
+  <input type="hidden" name="posts" value="">
+  <span><span data-select-count>0</span> selected</span>
+  <button class="button primary" name="mode" value="new">Split into new topic</button>
+  <button class="button" name="mode" value="existing">Move to another topic</button>
+  <button type="button" class="link" data-select-clear>Clear</button>
+</form>
+{% endif %}
 {% if can_reply %}
 <div class="multiquote-bar" id="multiquote-bar" hidden>
   <button type="button" class="button primary" data-multiquote-insert>Quote <span data-multiquote-count>0</span> posts</button>
@@ -107,5 +122,5 @@
 {% endif %}
 {% endblock %}
 
-{% block scripts %}{% if can_reply %}{% include "forums/_editor.html" %}
+{% block scripts %}{% load static %}{% if is_mod %}<script src="{% static 'js/post-select.js' %}" data-topic="{{ topic.pk }}"></script>{% endif %}{% if can_reply %}{% include "forums/_editor.html" %}
 {% load static %}<script src="{% static 'js/quotes.js' %}" data-topic="{{ topic.pk }}" data-quote-url="{% url 'forums:quote_post' 0 %}"></script>{% endif %}{% endblock %}

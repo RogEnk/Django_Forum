@@ -1,4 +1,4 @@
-{% load static %}<!doctype html>
+{% load static member_tags %}<!doctype html>
 <html lang="en"{% if THEME %} data-theme="{{ THEME }}"{% endif %}>
 <head>
   <meta charset="utf-8">
@@ -29,6 +29,11 @@
           {% if user.can_use_messages %}
           <a class="user-link" href="{% url 'messaging:inbox' %}" title="Messages">Messages{% with n=unread_message_count %}{% if n %} <span class="count">{{ n }}</span>{% endif %}{% endwith %}</a>
           {% endif %}
+          <div class="bell" data-menu-url="{% url 'notifications:menu' %}">
+            <a class="user-link bell-link" href="{% url 'notifications:list' %}" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/></svg>{% with n=unread_notification_count %}<span class="count bell-count"{% if not n %} hidden{% endif %}>{{ n }}</span>{% endwith %}</a>
+            <div class="bell-menu" hidden></div>
+          </div>
+          {% if can_see_reports %}<a class="user-link" href="{% url 'reports:queue' %}" title="Reported content waiting for a moderator">Reports{% with n=open_report_count %}{% if n %} <span class="count">{{ n }}</span>{% endif %}{% endwith %}</a>{% endif %}
           {% if user.is_staff %}<a class="user-link" href="{% url 'admin:index' %}">Admin</a>{% endif %}
           {% if user.is_active and user.is_staff and user.donation_admin.enabled %}<a class="button small" href="{% url 'donations:access' %}">Donation admin</a>{% endif %}
           <a class="user-link user-name" href="{{ user.get_absolute_url }}">{{ user.username }}</a>
@@ -44,7 +49,7 @@
     <nav class="main-nav">
       <div class="wrap nav-row">
         <ul class="nav-tabs">
-          <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %} class="active"{% endif %}>Browse</a></li>
+          <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' or request.resolver_match.url_name == 'member_list' %} class="active"{% endif %}>Browse</a></li>
           {% for p in nav_pages %}<li><a href="{{ p.get_absolute_url }}"{% if section == 'pages' and request.path == p.get_absolute_url %} class="active"{% endif %}>{{ p.title }}</a></li>{% endfor %}
           <li><a href="{% url 'forums:index' %}#chatbox">Chat</a></li>
           {% if sandbox_donations_enabled %}<li><a href="{% url 'donations:index' %}">Sandbox donations</a></li>{% endif %}
@@ -55,7 +60,7 @@
         </form>
       </div>
     </nav>
-    {% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %}
+    {% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' or request.resolver_match.url_name == 'member_list' %}
     <nav class="sub-nav">
       <ul class="wrap">
         <li><a href="{% url 'forums:index' %}"{% if section == 'forums' and request.resolver_match.url_name != 'unread' %} class="active"{% endif %}>Forums</a></li>
@@ -63,6 +68,7 @@
         {% if addons.gallery %}<li><a href="{% url 'gallery:index' %}"{% if section == 'gallery' %} class="active"{% endif %}>Gallery</a></li>{% endif %}
         {% if addons.downloads %}<li><a href="{% url 'downloads:index' %}"{% if section == 'downloads' %} class="active"{% endif %}>Downloads</a></li>{% endif %}
         <li><a href="{% url 'events:index' %}"{% if section == 'events' %} class="active"{% endif %}>Calendar</a></li>
+        {% if user|can_view_members %}<li><a href="{% url 'accounts:member_list' %}"{% if request.resolver_match.url_name == 'member_list' %} class="active"{% endif %}>Members</a></li>{% endif %}
         <li><a href="{% url 'forums:search' %}">Search</a></li>
       </ul>
     </nav>
@@ -93,14 +99,16 @@
       </form>
     </div>
     {% if SHOW_POWERED_BY %}<div class="wrap powered-by">
-      Powered by <a href="https://github.com/RogEnk/Djangora" rel="noopener">Djangora{% if APP_VERSION %} {{ APP_VERSION }}{% endif %}</a>
+      Powered by <a href="https://github.com/RogEnk/Djangora" target="_blank" rel="noopener">Djangora{% if APP_VERSION %} {{ APP_VERSION }}{% endif %}</a>
       <span class="muted">·</span>
-      <a href="https://github.com/RogEnk/Djangora/tree/main/docs" rel="noopener">Docs</a>
+      <a href="https://github.com/RogEnk/Djangora/tree/main/docs" target="_blank" rel="noopener">Docs</a>
     </div>{% endif %}
   </footer>
   <script src="{% static 'js/embeds.js' %}" defer></script>
   {% if user.is_authenticated %}{{ missed_reactions|json_script:"missed-reactions" }}
-  <script src="{% static 'js/notify.js' %}" data-ws-path="{% url 'forums:index' %}ws/notify/"></script>{% endif %}
+  <script src="{% static 'js/notify.js' %}" data-ws-path="{% url 'forums:index' %}ws/notify/"></script>
+  <script src="{% static 'js/bell.js' %}"></script>
+  <script src="{% static 'js/report.js' %}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 {% endwith %}

@@ -7,6 +7,8 @@ from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from apps.notifications import services as bell
+
 from .consumers import user_group
 from .models import PostReaction, Reaction
 
@@ -108,10 +110,27 @@ def missed(user):
     return shown[::-1], max(total - MISSED_SHOWN, 0)
 
 
+def bell_key(post, user):
+    return f"reaction:{post.pk}:{user.pk}"
+
+
+def withdraw(post, user):
+    """A reaction taken back: take its unread bell line back too."""
+    if post.author_id:
+        bell.withdraw(post.author_id, bell_key(post, user))
+
+
 def notify_author(post, user, reaction):
     """Pop up "user reacted" on every page the post's author has open. Best effort."""
     if not post.author_id or post.author_id == user.pk:
         return
+    try:
+        _pop_up(post, user, reaction)
+    finally:
+        _bell(post, user, reaction)
+
+
+def _pop_up(post, user, reaction):
     layer = get_channel_layer()
     if layer is None:
         return
@@ -122,3 +141,11 @@ def notify_author(post, user, reaction):
         )
     except Exception:  # a pop-up is never worth failing the reaction over
         log.warning("Could not send reaction notification", exc_info=True)
+
+
+def _bell(post, user, reaction):
+    # One line per member and post: changing the reaction replaces it.
+    bell.notify(
+        post.author_id, "reaction", f"reacted {reaction.name} to your post in", post.get_absolute_url(),
+        where=post.topic.title, actor=user, image=reaction.image_url, key=bell_key(post, user), bump=False,
+    )

@@ -29,6 +29,8 @@ urlpatterns = [
     # IPB's Pages homepage lived at /forums/index.html/; it's now the site root.
     re_path(r"^index\.html/?$", RedirectView.as_view(pattern_name="pages:home", permanent=True)),
     path("topic/<int:pk>/moderate/", views.moderate_topic, name="moderate_topic"),
+    path("topic/<int:pk>/merge/", views.merge_topic, name="merge_topic"),
+    path("topic/<int:pk>/move-posts/", views.move_posts, name="move_posts"),
     path("post/<int:pk>/moderate/", views.moderate_post, name="moderate_post"),
     path("post/<int:pk>/motd/", views.add_to_motd, name="add_to_motd"),
     path("post/<int:pk>/react/", views.react, name="react"),

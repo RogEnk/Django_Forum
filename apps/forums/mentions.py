@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.notifications.services import notify
 
 from . import permissions
 from .consumers import user_group
@@ -73,6 +74,11 @@ def notify_post(post):
             where=post.topic.title, url=post.get_absolute_url(),
         )
         _pop_up(mention)
+        _bell(mention, post.author)
+
+
+def _bell(mention, by):
+    notify(mention.user_id, "mention", "mentioned you in", mention.url, where=mention.where, actor=by)
 
 
 def notify_chat(author, mentions):
@@ -85,6 +91,7 @@ def notify_chat(author, mentions):
             user_id=found["id"], by=author, by_name=author.username, where="the chatbox", url=url,
         )
         _pop_up(mention)
+        _bell(mention, author)
 
 
 def mark_seen(user_id):

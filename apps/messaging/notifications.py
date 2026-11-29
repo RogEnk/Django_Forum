@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from apps.forums import subscriptions
 from apps.forums.consumers import user_group
+from apps.notifications import services as bell
 from apps.pages import site_settings
 
 from .models import Message, Participant
@@ -78,6 +79,10 @@ def _links(user):
 
 def can_receive(user):
     return subscriptions.may_email(user) and user.can_use_messages
+
+
+def bell_key(convo):
+    return f"convo:{convo.pk}"
 
 
 # Live pop-ups -------------------------------------------------------------
@@ -167,6 +172,10 @@ def notify_message(message):
     for participant in recipients:
         user = participant.user
         _pop_up(user.pk, notification)
+        bell.notify(
+            user, "message", "sent you a message:", notification["url"],
+            where=convo.title, actor=message.author, key=bell_key(convo),
+        )
         if not sending or user.message_emails != IMMEDIATE or not can_receive(user):
             continue
         if page_in_view(user, now):

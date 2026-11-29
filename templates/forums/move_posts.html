@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Move posts{% endblock %}
+
+{% block content %}
+<nav class="crumbs"><a href="{% url 'forums:index' %}">Forums</a> <span>›</span> <a href="{{ topic.forum.get_absolute_url }}">{{ topic.forum.name }}</a> <span>›</span> <a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a></nav>
+<h1>Move {{ posts|length }} post{{ posts|length|pluralize }}</h1>
+<form method="post" class="stacked move-posts">
+  {% csrf_token %}
+  <input type="hidden" name="posts" value="{{ post_ids }}">
+  <input type="hidden" name="confirm" value="1">
+  <ul class="move-post-list">
+    {% for post in posts %}
+    <li><strong>{{ post.author_name|default:"Guest" }}</strong>, {{ post.created_at|date:"M j, Y g:i A" }}{% if post.is_hidden %} <span class="badge">Hidden</span>{% endif %}{% if post.is_first_post %} <span class="badge">First post</span>{% endif %}
+      <span class="muted">{{ post.content|striptags|truncatewords:18 }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}
+  <fieldset class="move-choice">
+    <legend>Where to</legend>
+    {% if not all_posts %}
+    <label class="move-option"><input type="radio" name="mode" value="new"{% if mode != "existing" %} checked{% endif %}> Split them into a new topic</label>
+    <div class="move-fields" data-for="new">
+      <div><label for="move-title">Title</label><input type="text" id="move-title" name="title" value="{{ title }}" maxlength="255"></div>
+      <div><label for="move-forum">Forum</label>
+        <select id="move-forum" name="forum">{% for f in forums %}<option value="{{ f.pk }}"{% if f.pk|stringformat:"s" == forum_id %} selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></div>
+    </div>
+    {% endif %}
+    <label class="move-option"><input type="radio" name="mode" value="existing"{% if mode == "existing" or all_posts %} checked{% endif %}> Move them into another topic</label>
+    <div class="move-fields" data-for="existing">
+      <div><label for="move-target">Topic</label><input type="text" id="move-target" name="target" value="{{ target_text }}" placeholder="Paste the other topic's link, or its number">
+        <span class="helptext">They take their place in date order among its posts.{% if all_posts %} You picked every post, so this merges the whole topic into it.{% endif %}</span></div>
+    </div>
+  </fieldset>
+  <p class="muted">Links to these posts, quotes of them and their reactions go with them.</p>
+  <button type="submit" class="button primary">Move posts</button>
+  <a href="{{ topic.get_absolute_url }}">Cancel</a>
+</form>
+{% endblock %}

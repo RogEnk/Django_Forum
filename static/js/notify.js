@@ -81,7 +81,34 @@
     place(toast);
   }
 
+  function showReport(note) {
+    const toast = document.createElement("a");
+    toast.className = "toast toast-report";
+    toast.href = note.url;
+    const icon = document.createElement("span");
+    icon.className = "toast-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "⚑";
+    const text = document.createElement("span");
+    text.className = "toast-text";
+    const who = document.createElement("strong");
+    who.textContent = note.username;
+    const where = document.createElement("strong");
+    where.textContent = note.where;
+    text.append(who, ` reported a ${note.what} in `, where);
+    if (note.reason) {
+      const reason = document.createElement("span");
+      reason.className = "toast-excerpt";
+      reason.textContent = note.reason;
+      text.append(reason);
+    }
+    toast.append(icon, text, closeButton(toast));
+    place(toast, true); // stays until a moderator dismisses or opens it
+  }
+
   function show(note) {
+    if (note.type === "bell") { document.dispatchEvent(new CustomEvent("bell-count", { detail: note.count })); return; }
+    if (note.type === "report") { showReport(note); return; }
     if (note.type === "more") { showMore(note.count, "reaction", "to your posts"); return; }
     if (note.type === "more_mentions") { showMore(note.count, "mention", "of you"); return; }
     if (note.type === "mention") { showMention(note); return; }

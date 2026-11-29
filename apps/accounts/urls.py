@@ -96,6 +96,7 @@ urlpatterns = [
         ),
         name="password_reset_complete",
     ),
+    path("members/", views.member_list, name="member_list"),
     path("members/lookup/", views.mention_lookup, name="mention_lookup"),
     path("members/<int:pk>-<str:slug>/", views.profile, name="profile"),
     path("members/<int:pk>/", views.profile, name="profile_short"),

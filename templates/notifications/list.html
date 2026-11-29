@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Notifications</h1>
+    <p class="muted">Mentions, reactions, quotes, replies to <a href="{% url 'forums:followed' %}">topics you follow</a> and new messages. Read ones are kept for 90 days.</p>
+  </div>
+  {% if unread %}<form method="post" action="{% url 'notifications:mark_read' %}">{% csrf_token %}<button type="submit" class="button">Mark all read ({{ unread }})</button></form>{% endif %}
+</div>
+{% include "forums/_pagination.html" %}
+<section class="box">
+  <div class="note-list">
+  {% for note in page %}{% include "notifications/_item.html" %}{% empty %}
+    <p class="padded muted">No notifications yet.</p>
+  {% endfor %}
+  </div>
+</section>
+{% include "forums/_pagination.html" %}
+{% endblock %}

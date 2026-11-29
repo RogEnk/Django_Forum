@@ -298,7 +298,7 @@ class Command(BaseCommand):
 
     def groups(self):
         spec = [
-            ("Guests", dict(is_guest_group=True, can_use_messages=False, can_use_chat=False)),
+            ("Guests", dict(is_guest_group=True, can_use_messages=False, can_use_chat=False, can_view_members=False)),
             ("Members", dict(is_default=True, can_post_events=False)),
             ("Moderators", dict(is_moderator=True, can_post_events=True, can_refresh_motd=True,
                                 name_prefix='<span style="color:#2f8f6b">', name_suffix="</span>")),

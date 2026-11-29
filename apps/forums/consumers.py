@@ -52,8 +52,10 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             from apps.messaging.notifications import mark_seen
         elif kind == "mention":
             from .mentions import mark_seen
-        else:
+        elif kind == "reaction":
             from .reactions import mark_seen
+        else:  # the bell's count, and other features' pop-ups, have nothing to mark
+            return
 
         mark_seen(self.user_id)
 

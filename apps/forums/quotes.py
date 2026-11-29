@@ -41,6 +41,42 @@ def without_quotes(html):
         html = stripped
 
 
+_QUOTED_USER_RE = re.compile(r'\bdata-ipsquote-userid="(\d+)"', re.I)
+
+
+def quoted_ids(html):
+    """Member ids whose posts ``html`` quotes, in order, without repeats."""
+    ids = []
+    for match in _QUOTED_USER_RE.finditer(html or ""):
+        pk = int(match.group(1))
+        if pk and pk not in ids:
+            ids.append(pk)
+    return ids
+
+
+def notify_quoted(post):
+    """A line in the bell for members whose posts ``post`` quotes. Safe to call after an edit.
+
+    Members also @mentioned in the post get the mention instead.
+    """
+    from apps.accounts.models import User
+    from apps.notifications import services as bell
+
+    from . import mentions, permissions
+
+    if post.is_hidden or post.topic.is_hidden or not post.author_id:
+        return
+    ids = set(quoted_ids(post.content)) - {post.author_id} - set(mentions.mentioned_ids(post.content))
+    key = f"quote:{post.pk}"
+    for user in User.objects.filter(pk__in=ids, is_active=True):
+        if bell.exists(user, key) or not permissions.can(user, "read", post.topic.forum):
+            continue
+        bell.notify(
+            user, "quote", "quoted your post in", post.get_absolute_url(),
+            where=post.topic.title, actor=post.author, key=key,
+        )
+
+
 def quote_data(post):
     """What the editor needs to quote a post."""
     return {

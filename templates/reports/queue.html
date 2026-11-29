@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Reported content{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Reported content</h1></div>
+<nav class="report-tabs">
+  <a href="?status=open"{% if status == 'open' %} class="active"{% endif %}>Open{% if open_total %} <span class="count">{{ open_total }}</span>{% endif %}</a>
+  <a href="?status=closed"{% if status == 'closed' %} class="active"{% endif %}>Closed</a>
+</nav>
+<ul class="report-list box">
+  {% for report in page %}
+  <li>
+    <a class="report-link" href="{{ report.get_absolute_url }}">
+      <span class="report-line">
+        <span class="badge">{{ report.get_kind_display }}</span>
+        <strong>{{ report.content_author_name|default:"(unknown member)" }}</strong> in <strong>{{ report.where }}</strong>
+        {% if report.report_count > 1 %}<span class="badge report-many" title="Reported by {{ report.report_count }} members">{{ report.report_count }} reports</span>{% endif %}
+      </span>
+      <span class="report-excerpt muted">{{ report.excerpt|default:"(no text)" }}</span>
+      <span class="muted small">
+        {% if report.first_entry %}{{ report.first_entry.get_reason_display }} · reported by {{ report.first_entry.user_name }}{% endif %}
+        · {{ report.updated_at|date:"M j, Y g:i A" }}
+        {% if status == 'closed' and report.closed_by %} · closed by {{ report.closed_by.username }}{% endif %}
+      </span>
+    </a>
+  </li>
+  {% empty %}
+  <li class="muted report-empty">{% if status == 'open' %}Nothing is waiting. All clear.{% else %}No closed reports yet.{% endif %}</li>
+  {% endfor %}
+</ul>
+{% include "forums/_pagination.html" %}
+{% endblock %}

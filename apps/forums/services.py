@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 
-from . import attachments, mentions, subscriptions
+from . import attachments, mentions, quotes, subscriptions
 from .models import Forum, Post, Topic
 
 
@@ -30,6 +30,7 @@ def create_topic(forum, author, title, content, ip=None):
     User.objects.filter(pk=author.pk).update(post_count=F("post_count") + 1)
     attachments.link_to_post(post, author)
     transaction.on_commit(lambda: mentions.notify_post(post))
+    transaction.on_commit(lambda: quotes.notify_quoted(post))
     return topic
 
 
@@ -45,7 +46,9 @@ def create_reply(topic, author, content, ip=None):
     attachments.link_to_post(post, author)
     # Email followers once the reply is saved for good.
     transaction.on_commit(lambda: subscriptions.notify_reply(post))
+    transaction.on_commit(lambda: subscriptions.bell_reply(post))
     transaction.on_commit(lambda: mentions.notify_post(post))
+    transaction.on_commit(lambda: quotes.notify_quoted(post))
     return post
 
 
@@ -56,6 +59,7 @@ def edit_post(post, editor, content, title=None):
     post.save(update_fields=["content", "edited_at", "edited_by_name"])
     attachments.link_to_post(post, editor)
     transaction.on_commit(lambda: mentions.notify_post(post))  # names added in the edit
+    transaction.on_commit(lambda: quotes.notify_quoted(post))
     if title and post.is_first_post and title.strip() != post.topic.title:
         post.topic.title = title.strip()
         post.topic.save(update_fields=["title"])

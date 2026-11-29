@@ -46,6 +46,7 @@
         <h3 class="row-title">
           {% if topic.is_pinned %}<span class="badge pin">Pinned</span>{% endif %}
           {% if topic.is_locked %}<span class="badge lock">Locked</span>{% endif %}
+          {% if topic.poll %}<span class="badge poll">Poll</span>{% endif %}
           {% include "forums/_unread_dot.html" %}<a href="{{ topic.get_absolute_url }}">{{ topic.title }}</a>
         </h3>
         <p class="row-desc">By {% if topic.author %}<a href="{{ topic.author.get_absolute_url }}">{{ topic.author.username }}</a>{% else %}{{ topic.author_name|default:"Guest" }}{% endif %}, {{ topic.created_at|date:"M j, Y" }}</p>

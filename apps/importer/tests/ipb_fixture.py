@@ -1,5 +1,6 @@
 """A tiny IPB 4 database in SQLite, with the tables and columns the importer reads."""
 
+import json
 import sqlite3
 
 from apps.importer.source import Source
@@ -24,7 +25,11 @@ CREATE TABLE ibf_core_permission_index (app TEXT, perm_type TEXT, perm_type_id I
     perm_view TEXT, perm_2 TEXT, perm_3 TEXT, perm_4 TEXT, perm_5 TEXT, perm_6 TEXT);
 CREATE TABLE ibf_forums_topics (tid INTEGER, forum_id INTEGER, title TEXT, title_seo TEXT,
     starter_id INTEGER, starter_name TEXT, start_date INTEGER, last_post INTEGER, pinned INTEGER,
-    state TEXT, approved INTEGER, views INTEGER, posts INTEGER, moved_to TEXT);
+    state TEXT, approved INTEGER, views INTEGER, posts INTEGER, moved_to TEXT, poll_state INTEGER DEFAULT 0);
+CREATE TABLE ibf_core_polls (pid INTEGER, start_date INTEGER, choices TEXT, starter_id INTEGER, votes INTEGER,
+    poll_question TEXT, poll_only INTEGER, poll_view_voters INTEGER, poll_close_date INTEGER, poll_closed INTEGER);
+CREATE TABLE ibf_core_voters (vid INTEGER, ip_address TEXT, vote_date INTEGER, member_id INTEGER,
+    member_choices TEXT, poll INTEGER);
 CREATE TABLE ibf_forums_posts (pid INTEGER, topic_id INTEGER, author_id INTEGER, author_name TEXT,
     post TEXT, post_date INTEGER, edit_time INTEGER, edit_name TEXT, ip_address TEXT,
     new_topic INTEGER, queued INTEGER);
@@ -148,7 +153,32 @@ def build(bcrypt_hash):
     for tid, forum, title, state, approved, moved in topics:
         insert(db, "forums_topics", tid=tid, forum_id=forum, title=title, title_seo=title.lower().replace(" ", "-"),
                starter_id=1, starter_name="Ada", start_date=T, last_post=T + 100, pinned=1 if tid == 10 else 0,
-               state=state, approved=approved, views=5, posts=1, moved_to=moved)
+               state=state, approved=approved, views=5, posts=1, moved_to=moved,
+               poll_state={10: 1, 11: 2, 12: 3}.get(tid, 0))
+
+    # Polls: 1 (IPB 4 JSON) on Welcome, 2 (old PHP serialize, closed) on the
+    # locked topic, 3 on a moved-topic link (skipped).
+    insert(db, "core_polls", pid=1, start_date=T, starter_id=1, votes=3, poll_question="Best plane?",
+           poll_only=0, poll_view_voters=1, poll_close_date=-1, poll_closed=0, choices=json.dumps({
+               "1": {"question": "Favourite fighter", "multi": 0, "choice": {"1": "Spitfire", "2": "Mustang"},
+                     "votes": {"1": 2, "2": 1}},
+               "2": {"question": "Which eras?", "multi": 1, "choice": {"1": "WW1", "2": "WW2", "3": "Jets"},
+                     "votes": {"1": 1, "2": 2, "3": 0}},
+           }))
+    insert(db, "core_voters", vid=1, ip_address="", vote_date=T + 5, member_id=1, poll=1,
+           member_choices=json.dumps({"1": [1], "2": [1, 2]}))
+    insert(db, "core_voters", vid=2, ip_address="", vote_date=T + 6, member_id=2, poll=1,
+           member_choices=json.dumps({"1": "2", "2": ["2"]}))
+    # Member 99 wasn't imported: their vote stays in the totals only.
+    insert(db, "core_voters", vid=3, ip_address="", vote_date=T + 7, member_id=99, poll=1,
+           member_choices=json.dumps({"1": [1]}))
+    insert(db, "core_polls", pid=2, start_date=T, starter_id=1, votes=0, poll_question="",
+           poll_only=0, poll_view_voters=0, poll_close_date=T + 3600, poll_closed=1,
+           choices='a:1:{i:1;a:3:{s:8:"question";s:6:"Again?";s:6:"choice";a:2:{i:1;s:3:"Yes";'
+                   'i:2;s:2:"No";}s:5:"votes";a:2:{i:1;i:0;i:2;i:0;}}}')
+    insert(db, "core_polls", pid=3, start_date=T, starter_id=1, votes=0, poll_question="Gone",
+           poll_only=0, poll_view_voters=0, poll_close_date=0, poll_closed=0,
+           choices=json.dumps({"1": {"question": "Q", "choice": {"1": "a", "2": "b"}}}))
 
     posts = [
         (100, 10, 1, "Ada", '<p>Hello <a href="<___base_url___>/topic/11-locked-topic/">see</a></p>'

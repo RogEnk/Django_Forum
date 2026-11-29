@@ -37,7 +37,7 @@
     {% else %}<strong>(deleted member)</strong>{% endif %}
   </aside>
   <div class="post-main">
-    <header class="muted">{{ message.created_at|date:"M j, Y g:i A" }}</header>
+    <header class="muted">{{ message.created_at|date:"M j, Y g:i A" }}{% if message.author_id and message.author_id != user.pk %} · <a class="report-link-inline" href="{% url 'reports:new' 'message' message.pk %}" data-report rel="nofollow" title="Report this message to the moderators">Report</a>{% endif %}</header>
     <div class="post-body">{{ message.content|clean_html }}</div>
   </div>
 </article>

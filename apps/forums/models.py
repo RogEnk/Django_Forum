@@ -302,3 +302,14 @@ class TopicRead(models.Model):
 
     def __str__(self):
         return f"{self.user} read {self.topic} up to {self.read_at}"
+
+
+class TopicRedirect(models.Model):
+    """A topic that was merged into another one. Its old links lead to the topic it joined."""
+
+    old_topic_id = models.PositiveIntegerField(unique=True)
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="redirects")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"Topic {self.old_topic_id} → {self.topic}"

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}Report #{{ report.pk }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'reports:queue' %}">Reported content</a> <span>›</span> <a href="{% url 'reports:queue' %}?status={{ report.status }}">{{ report.get_status_display }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ report.get_kind_display }} by {% if report.content_author %}<a href="{{ report.content_author.get_absolute_url }}">{{ report.content_author_name }}</a>{% else %}{{ report.content_author_name|default:"(unknown member)" }}{% endif %}</h1>
+    <p class="muted">In {{ report.where }}{% if report.item_url and report.item_exists %} · <a href="{{ report.item_url }}">See it in place</a>{% endif %}
+      {% if not report.item_exists %} · <span class="badge">Deleted</span>{% elif report.kind == 'post' and report.post.is_hidden or report.kind == 'post' and report.post.topic.is_hidden %} · <span class="badge">Hidden</span>{% endif %}
+      {% if not report.is_open %} · <span class="badge">Closed</span>{% endif %}</p>
+  </div>
+</div>
+<section class="box report-box">
+  <h2 class="box-title">What was reported</h2>
+  <div class="post-body report-snapshot">{% if is_chat %}{{ report.snapshot|linebreaksbr }}{% else %}{{ report.snapshot|clean_html }}{% endif %}</div>
+  {% if report.kind == 'message' %}<p class="muted small report-note">A copy from the private conversation, as it was when first reported. Moderators can't open the conversation itself.</p>{% endif %}
+</section>
+<section class="box report-box">
+  <h2 class="box-title">History</h2>
+  <ol class="report-history">
+    {% for entry in entries %}
+    <li class="report-entry report-entry-{{ entry.kind }}">
+      <span class="muted small">{{ entry.created_at|date:"M j, Y g:i A" }}</span>
+      {% if entry.kind == 'report' %}<strong>{{ entry.user_name|default:"(deleted member)" }}</strong> reported it: <strong>{{ entry.get_reason_display }}</strong>
+      {% elif entry.kind == 'comment' %}<strong>{{ entry.user_name|default:"(deleted member)" }}</strong> commented
+      {% else %}<strong>{{ entry.user_name|default:"(deleted member)" }}</strong>: {{ entry.text }}{% endif %}
+      {% if entry.text and entry.kind != 'action' %}<div class="report-text">{{ entry.text|linebreaksbr }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+<form method="post" class="box report-box report-actions">
+  {% csrf_token %}
+  <h2 class="box-title">Moderator</h2>
+  <div class="report-actions-body">
+    <label for="report-text">Comment for other moderators (also saved with an action)</label>
+    <textarea id="report-text" name="text" rows="3"></textarea>
+    <div class="mod-row">
+      <button class="button" name="action" value="comment">Add comment</button>
+      {% for action in actions %}
+        {% if action == 'dismiss' %}<button class="button primary" name="action" value="dismiss" title="Nothing wrong: close the report and leave the content alone">Dismiss</button>
+        {% elif action == 'hide' %}<button class="button" name="action" value="hide" title="Hide it from members{% if report.post.is_first_post %} (the first post: hides the whole topic){% endif %}, and close the report">Hide{% if report.post.is_first_post %} topic{% endif %}</button>
+        {% elif action == 'delete' %}<button class="button danger" name="action" value="delete" onclick="return confirm('{% if report.kind == "post" and report.post.is_first_post %}This is the first post: delete the whole topic?{% else %}Delete it for good?{% endif %}')">Delete{% if report.kind == 'post' and report.post.is_first_post %} topic{% endif %}</button>
+        {% elif action == 'close' %}<button class="button" name="action" value="close" title="Close the report, for example after dealing with it another way">Close</button>
+        {% elif action == 'reopen' %}<button class="button" name="action" value="reopen">Reopen</button>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</form>
+{% endblock %}

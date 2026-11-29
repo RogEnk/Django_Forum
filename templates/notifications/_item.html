@@ -1,0 +1,8 @@
+{% load media_tags notification_tags %}<a class="note{% if note.is_unread %} unread{% endif %}" href="{% url 'notifications:go' note.pk %}">
+  <span class="note-pic">{% avatar note.actor "avatar small" %}<span class="note-kind note-{{ note.kind }}" aria-hidden="true">{% if note.image %}<img src="{{ note.image }}" alt="" width="16" height="16">{% elif note.kind == "mention" %}@{% elif note.kind == "reaction" %}♥{% elif note.kind == "reply" %}↩{% elif note.kind == "quote" %}❝{% elif note.kind == "message" %}✉{% elif note.kind == "report" %}⚑{% else %}•{% endif %}</span></span>
+  <span class="note-text">
+    {% if note.actor_name %}<strong>{{ note.actor_name }}</strong> {% endif %}{{ note.text }}{% if note.where %} <strong>{{ note.where }}</strong>{% endif %}{% if note.more %} <span class="note-more">+{{ note.more }} more</span>{% endif %}
+    <time class="note-time" datetime="{{ note.created_at|date:'c' }}">{{ note.created_at|ago }}</time>
+  </span>
+  {% if note.is_unread %}<span class="note-dot" title="Unread"></span>{% endif %}
+</a>

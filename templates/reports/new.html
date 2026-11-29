@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load forum_tags %}
+{% block title %}Report {{ kind_label }}{% endblock %}
+{% block content %}
+<h1>Report {{ kind_label }}</h1>
+<p class="muted">{% if author_name %}By {{ author_name }} in {% else %}In {% endif %}{{ where }}</p>
+<blockquote class="report-snapshot">{% if is_chat %}{{ snapshot|linebreaksbr }}{% else %}{{ snapshot|clean_html }}{% endif %}</blockquote>
+{% include "reports/_form.html" %}
+<p><a href="{{ back }}">Back</a></p>
+{% endblock %}

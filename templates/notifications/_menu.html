@@ -1,0 +1,10 @@
+<div class="bell-head">
+  <strong>Notifications</strong>
+  {% if unread %}<form method="post" action="{% url 'notifications:mark_read' %}" class="inline bell-mark-all">{% csrf_token %}<input type="hidden" name="next" value="{{ request.META.HTTP_REFERER|default:'' }}"><button type="submit" class="link-button">Mark all read</button></form>{% endif %}
+</div>
+<div class="bell-items">
+{% for note in notifications %}{% include "notifications/_item.html" %}{% empty %}
+  <p class="muted bell-empty">Nothing yet. Mentions, reactions, quotes, replies to topics you follow and new messages show up here.</p>
+{% endfor %}
+</div>
+<a class="bell-all" href="{% url 'notifications:list' %}">See all notifications</a>

@@ -33,6 +33,10 @@ class MemberGroup(models.Model):
         "can refresh MOTD", default=False,
         help_text="Sees a button on the message of the day to show another quote. Admins always can.",
     )
+    can_view_members = models.BooleanField(
+        "can see the member list", default=True,
+        help_text="May open the Members page to browse and search members. Admins always can.",
+    )
     sort_order = models.PositiveIntegerField(default=0)
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
