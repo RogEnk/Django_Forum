@@ -1,0 +1,7 @@
+<div class="unread-actions">
+  <a class="button small" href="{% url 'forums:unread' %}">Unread content</a>
+  <form method="post" action="{% url 'forums:mark_read' %}" class="inline">
+    {% csrf_token %}{% if forum %}<input type="hidden" name="forum" value="{{ forum.pk }}">{% endif %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="button small">{% if forum %}Mark forum read{% else %}Mark all read{% endif %}</button>
+  </form>
+</div>

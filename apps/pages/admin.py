@@ -105,6 +105,7 @@ class SiteSettingsForm(forms.ModelForm):
         widgets = {
             "blocked_email_domains": forms.Textarea(attrs={"rows": 4}),
             "old_urls": forms.Textarea(attrs={"rows": 3}),
+            "attachment_file_types": forms.Textarea(attrs={"rows": 3}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -149,12 +150,15 @@ class SiteSettingsAdmin(admin.ModelAdmin):
 
     form = SiteSettingsForm
     fieldsets = [
-        ("Site", {"fields": ["site_name", "site_logo", "show_powered_by", "time_zone", "site_url"]}),
+        ("Site", {"fields": ["site_name", "site_logo", "show_powered_by", "time_zone", "site_url", "unread_days"]}),
         ("Emails", {"fields": ["default_from_email", "topic_emails", "digest_hour", "digest_weekday"]}),
         ("Sign-up spam checks", {"fields": [
             "registration_email_confirm", "stopforumspam", "stopforumspam_min_confidence",
             "stopforumspam_timeout", "block_disposable_email", "blocked_email_domains",
             "registration_min_seconds",
+        ]}),
+        ("Post attachments", {"fields": [
+            "attachment_max_mb", "attachment_file_types", "attachment_image_max_px",
         ]}),
         ("Importing from IPB", {"fields": ["ipb_prefix", "old_urls"]}),
     ]

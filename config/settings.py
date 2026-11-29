@@ -232,6 +232,10 @@ TOPIC_EMAILS = env("TOPIC_EMAILS", default="all").strip().lower()
 DIGEST_HOUR = env.int("DIGEST_HOUR", default=7)
 DIGEST_WEEKDAY = env.int("DIGEST_WEEKDAY", default=0)
 
+# Unread markers (apps/forums/unread.py): posts older than this many days
+# count as read for everyone, which keeps "Unread content" short and fast.
+UNREAD_DAYS = env.int("UNREAD_DAYS", default=30)
+
 # Sign-up spam checks (apps/accounts/spam.py). Each can be turned off.
 # New accounts stay inactive until the emailed confirmation link is clicked.
 REGISTRATION_EMAIL_CONFIRM = env.bool("REGISTRATION_EMAIL_CONFIRM", default=True)
@@ -245,6 +249,15 @@ BLOCK_DISPOSABLE_EMAIL = env.bool("BLOCK_DISPOSABLE_EMAIL", default=True)
 BLOCKED_EMAIL_DOMAINS = env.list("BLOCKED_EMAIL_DOMAINS", default=[])
 # Bots fill in forms instantly; people take longer than this.
 REGISTRATION_MIN_SECONDS = env.int("REGISTRATION_MIN_SECONDS", default=4)
+# Files members attach to posts (apps/forums/attachments.py): the largest
+# file in megabytes, the file types allowed (by extension), and the longest side
+# of uploaded photos in pixels (bigger ones are shrunk; 0 keeps them as they are).
+ATTACHMENT_MAX_MB = env.int("ATTACHMENT_MAX_MB", default=20)
+ATTACHMENT_FILE_TYPES = env.list("ATTACHMENT_FILE_TYPES", default=[
+    "jpg", "jpeg", "png", "gif", "webp", "pdf", "txt", "csv", "zip", "7z", "rar",
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "mp3", "m4a", "wav", "mp4", "mov",
+])
+ATTACHMENT_IMAGE_MAX_PX = env.int("ATTACHMENT_IMAGE_MAX_PX", default=2000)
 # Optional header logo: a full URL, or a path under MEDIA_URL such as "site/logo.png".
 SITE_LOGO = env("SITE_LOGO", default="")
 

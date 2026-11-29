@@ -38,6 +38,24 @@ class ImporterTests(TestCase):
         self.importer.run(["reactions"])
         self.assertEqual(PostReaction.objects.count(), 6)
 
+    @override_settings(UNREAD_DAYS=100_000)  # the fixture's posts are from 2020
+    def test_read_markers(self):
+        from datetime import UTC, datetime
+
+        from apps.forums.models import ForumRead, TopicRead
+
+        self.importer.run(["reads"])
+        self.importer.run(["reads"])  # re-running doesn't duplicate anything
+
+        def at(seconds):
+            return datetime.fromtimestamp(ipb_fixture.T + seconds, tz=UTC)
+
+        self.assertEqual(sorted(ForumRead.objects.values_list("user__ipb_id", "forum_id", "read_at")),
+                         [(1, 2, at(20)), (3, None, at(10))])
+        # Topic 11 was read before the forum was marked read, and 13 is in another forum.
+        self.assertEqual(sorted(TopicRead.objects.values_list("user__ipb_id", "topic_id", "read_at")),
+                         [(1, 10, at(500)), (2, 10, at(300))])
+
     def test_message_email_preferences(self):
         settings = dict(User.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "message_emails"))
         self.assertEqual(settings[2], "off")

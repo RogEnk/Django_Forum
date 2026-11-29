@@ -8,6 +8,7 @@ Every step upserts on the IPB id, so the import can be re-run: rows that
 already exist are updated and new ones are added.
 """
 
+import json
 import re
 import shutil
 from collections import defaultdict
@@ -23,8 +24,10 @@ from apps.addons.models import Addon
 from apps.chat.models import Emoticon
 from apps.events.models import Event
 from apps.forums.models import (
-    Attachment, Forum, ForumPermission, Post, PostReaction, Reaction, Topic, TopicSubscription,
+    Attachment, Forum, ForumPermission, ForumRead, Post, PostReaction, Reaction, Topic, TopicRead,
+    TopicSubscription,
 )
+from apps.forums import unread
 from apps.messaging.models import Conversation, Message, Participant
 from apps.downloads.models import Category as DownloadCategory
 from apps.downloads.models import CategoryPermission as DownloadPermission
@@ -46,7 +49,7 @@ from .content import CMS_TAG_RE, birthday_from, ipb_datetime, clean_ip, from_uni
 
 STEPS = (
     "groups", "members", "forums", "topics", "posts", "attachments", "messages", "pages",
-    "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "files", "recount",
+    "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "reads", "files", "recount",
 )
 
 # IPB add-on apps. Each is optional: it is skipped when left out of --addons
@@ -1145,6 +1148,99 @@ class Importer:
         self.upsert(TopicSubscription, objs, ["user", "topic"], ["frequency"])
         self.done("topic follows", len(objs))
         self.import_message_email_preferences()
+
+    def import_reads(self):
+        """IPB's read markers, so members' unread topics carry over.
+
+        IPB keeps "marked the whole site read" on the member, and one marker
+        per member and forum: when the forum was last marked read, plus the
+        time each topic was read since. Anything older than the unread window
+        counts as read anyway, so only newer markers are kept.
+        """
+        users = self.user_map()
+        start = unread.window_start()
+        site_reads = {}
+        try:
+            rows = self.src.query(
+                "SELECT member_id, marked_site_read FROM {t:core_members} WHERE marked_site_read > ?",
+                (int(start.timestamp()),),
+            )
+        except Exception:  # noqa: BLE001 - older IPB without the column
+            self.src.rollback()
+            rows = []
+        for row in rows:
+            user_id, read_at = users.get(row["member_id"]), from_unix(row["marked_site_read"])
+            if user_id and read_at:
+                site_reads[user_id] = read_at
+        ForumRead.objects.filter(user_id__in=site_reads, forum__isnull=True).delete()
+        ForumRead.objects.bulk_create(
+            [ForumRead(user_id=u, forum=None, read_at=t) for u, t in site_reads.items()], batch_size=self.batch_size
+        )
+        self.done("site read markers", len(site_reads))
+
+        if not self.src.has_table("core_item_markers"):
+            self.log("  no core_item_markers table, skipping forum and topic markers")
+            return
+        forum_ids = set(Forum.objects.values_list("pk", flat=True))
+        # Only topics active inside the window can still be unread.
+        topic_forum = dict(Topic.objects.filter(last_post_at__gt=start).values_list("pk", "forum_id"))
+        ipb_members = sorted(users)
+        forum_objs, topic_reads = {}, {}
+        for i in range(0, len(ipb_members), 200):
+            chunk = ipb_members[i:i + 200]
+            marks = ",".join("?" for _ in chunk)
+            rows = self.src.query(
+                "SELECT item_member_id, item_app_key_1, item_global_reset, item_read_array "
+                f"FROM {{t:core_item_markers}} WHERE item_app = 'forums' AND item_member_id IN ({marks})",
+                chunk,
+            )
+            for row in rows:
+                user_id, forum_id = users[row["item_member_id"]], row.get("item_app_key_1")
+                if forum_id not in forum_ids:
+                    continue
+                cutoff = max(start, site_reads.get(user_id, start))
+                reset = from_unix(row.get("item_global_reset"))
+                if reset and reset > cutoff:
+                    key = (user_id, forum_id)
+                    if key not in forum_objs or forum_objs[key] < reset:
+                        forum_objs[key] = reset
+                    cutoff = max(cutoff, reset)
+                for topic_id, read_at in self.read_array(row.get("item_read_array")).items():
+                    read_at = from_unix(read_at)
+                    if topic_forum.get(topic_id) != forum_id or not read_at or read_at <= cutoff:
+                        continue
+                    key = (user_id, topic_id)
+                    if key not in topic_reads or topic_reads[key] < read_at:
+                        topic_reads[key] = read_at
+        self.upsert(ForumRead, [ForumRead(user_id=u, forum_id=f, read_at=t) for (u, f), t in forum_objs.items()],
+                    ["user", "forum"], ["read_at"])
+        self.upsert(TopicRead, [TopicRead(user_id=u, topic_id=tp, read_at=t) for (u, tp), t in topic_reads.items()],
+                    ["user", "topic"], ["read_at"])
+        self.done("forum read markers", len(forum_objs))
+        self.done("topic read markers", len(topic_reads))
+
+    @staticmethod
+    def read_array(value):
+        """IPB 4 stores {topic id: unix time} as JSON; very old rows used PHP serialize."""
+        if not value:
+            return {}
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", "replace")
+        try:
+            data = json.loads(value)
+        except ValueError:
+            data = dict(re.findall(r'i:(\d+);(?:i:|s:\d+:")(\d+)', value))
+        if isinstance(data, list):
+            data = dict(enumerate(data))
+        if not isinstance(data, dict):
+            return {}
+        result = {}
+        for key, stamp in data.items():
+            try:
+                result[int(key)] = int(stamp)
+            except (TypeError, ValueError):
+                continue
+        return result
 
     def import_message_email_preferences(self):
         """Whether each member had IPB email them about new private messages.

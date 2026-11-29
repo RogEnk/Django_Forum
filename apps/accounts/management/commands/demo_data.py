@@ -18,6 +18,7 @@ from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils.html import format_html
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
 
@@ -93,9 +94,9 @@ TOPICS = [
         ("Wingnut", P("I tried to land on a motorway in a sim once and the rest is history.")),
         ("Pathfinder", P("Maps. I just like maps. The planes came later.")),
     ]),
-    ("General chat", "Post a picture of your desk setup", "Halfpenny", [
-        P("Mine's a mess of cables, but it works. Gallery link coming soon."),
-        ("Nightjar", P("Three monitors and a cup holder. Priorities.")),
+    ("General chat", "Share a favorite flight screenshot", "Halfpenny", [
+        P("I caught this sunset on our coastal patrol. The picture is an illustration made for the demo."),
+        ("Nightjar", P("Those clouds make the approach look spectacular.")),
     ]),
     ("Aircraft and kit", "Best budget joystick in 2026?", "Bluebird", [
         P("My old stick is drifting. Anything good under 100?"),
@@ -106,6 +107,45 @@ TOPICS = [
         P("Everyone else hears me, but I can't hear them. Any ideas?"),
         ("Nightjar", P("Check that the right output device is picked in the voice client's settings.")),
         ("Wingnut", P("That was it. It was sending everything to my monitor's speakers. Thanks!")),
+    ]),
+    ("Mission planning", "Sunday scenic flight: mountain lakes", "Skylark", [
+        P("A relaxed sightseeing flight this Sunday. Bring any aircraft you enjoy and meet at the lake strip."),
+        ("Pathfinder", P("I'll put together a route with a short break halfway.")),
+        ("Bluebird", P("Count me in. I'll bring something slow enough to enjoy the scenery.")),
+    ]),
+    ("Mission planning", "Formation practice for beginners", "Corsair", [
+        P("We'll practice steady turns and gentle speed changes. New pilots are welcome; no perfect formation required."),
+        ("Skylark", P("That sounds just right for me. Is there a briefing beforehand?")),
+        ("Corsair", P("Yes, we'll meet in voice chat fifteen minutes before departure.")),
+    ]),
+    ("General chat", "Favorite virtual airfields", "Pathfinder", [
+        P("Which airfield do you return to most often, and what makes it memorable?"),
+        ("Nightjar", P("The little one beside the lake. It is a lovely approach at dusk.")),
+        ("Wingnut", P("Anywhere with a long runway and a forgiving crosswind.")),
+    ]),
+    ("General chat", "NASA video: how helicopters fly", "Skylark", [
+        P("NASAaero has an introduction to rotary-wing flight. Sharing it for anyone curious about helicopters.")
+        + P('<a href="https://www.youtube.com/watch?v=vmQbdM-pY94">https://www.youtube.com/watch?v=vmQbdM-pY94</a>'),
+        ("Corsair", P("Interesting to see how much there is to learn beyond fixed-wing flying.")),
+    ]),
+    ("Aircraft and kit", "NASA animation: engine icing", "Halfpenny", [
+        P("NASAaero shared this animation about engine icing. A useful starting point for a weather discussion.")
+        + P('<a href="https://www.youtube.com/watch?v=uHiIsA7J8HI">https://www.youtube.com/watch?v=uHiIsA7J8HI</a>'),
+        ("Pathfinder", P("A good reminder to check the weather before setting off.")),
+    ]),
+    ("Aircraft and kit", "Show us your controller setup", "Wingnut", [
+        P("How do you arrange your controls? I'm looking for ideas that don't require a large desk."),
+        ("Bluebird", P("A compact stick and a simple throttle work well for me.")),
+        ("Halfpenny", P("Labeling the buttons helped more than buying another gadget.")),
+    ]),
+    ("Help desk", "Tips for smoother landings", "Skylark", [
+        P("I tend to come in too fast in the simulator. What should I practice first?"),
+        ("Nightjar", P("Try a consistent approach speed and leave yourself time to make small corrections.")),
+        ("Skylark", P("Practicing a few circuits made a difference. Thank you!")),
+    ]),
+    ("Help desk", "Where are the screenshots saved?", "Bluebird", [
+        P("I took a picture during our flight but can't find it. Where should I look?"),
+        ("Corsair", P("Check your simulator's screenshot folder or its capture settings.")),
     ]),
     ("Moderators' lounge", "Plans for the anniversary event", "Kestrel", [
         P("Ten years next spring. Let's plan something big."),
@@ -122,6 +162,18 @@ CHAT = [
     ("Wingnut", "Who left their plane on the runway again? ;)"),
     ("Halfpenny", "Wasn't me :lol:"),
     ("Kestrel", "Briefing for Saturday is up in Mission planning"),
+    ("Skylark", "The mountain lake route sounds fun!"),
+    ("Pathfinder", "I'll share the route after the briefing :)"),
+    ("Corsair", "Formation practice is open to beginners this week"),
+    ("Bluebird", "I finally found my screenshot folder"),
+    ("Halfpenny", "NASA's engine icing animation is interesting: https://www.youtube.com/watch?v=uHiIsA7J8HI"),
+    ("Nightjar", "Coffee and checklists before takeoff!"),
+    ("Wingnut", "The runway is clear this time, I promise ;)"),
+    ("Skylark", "Thanks for the landing tips everyone"),
+    ("Kestrel", "Looking forward to seeing everyone's pictures in the gallery"),
+    ("Pathfinder", "Weather looks good for a virtual flight"),
+    ("Bluebird", "See you all on Sunday!"),
+    ("Corsair", "Safe virtual flying :)"),
 ]
 
 
@@ -226,13 +278,13 @@ class Command(BaseCommand):
             groups = self.groups()
             users = self.members(groups, password)
             forums = self.forums(groups)
-            posts = self.topics(forums, users)
+            images = self.gallery(groups, users)
+            posts = self.topics(forums, users, images)
             self.reactions(posts, users)
             self.messages(users)
             self.chat(users)
             self.site(groups, posts)
             self.events(users)
-            self.gallery(groups, users)
             self.downloads(groups, users)
         # Noto Emoji smileys for the chatbox picker and posts.
         call_command("swap_emoticons", apply=True, add_missing=True, stdout=io.StringIO())
@@ -296,11 +348,18 @@ class Command(BaseCommand):
                         )
         return forums
 
-    def topics(self, forums, users):
+    def topics(self, forums, users, images):
         posts = []
         for t_index, (forum_name, title, author, items) in enumerate(TOPICS):
             start = self.ago(days=len(TOPICS) - t_index, hours=3)
-            topic = create_topic(forums[forum_name], users[author], title, items[0])
+            content = items[0]
+            if title == "Share a favorite flight screenshot":
+                image = images[0]
+                content += str(format_html(
+                    '<p><a href="{}"><img src="{}" alt="{}"></a></p>',
+                    image.get_absolute_url(), image.file.url, image.title,
+                ))
+            topic = create_topic(forums[forum_name], users[author], title, content)
             first = topic.posts.get()
             Topic.objects.filter(pk=topic.pk).update(
                 created_at=start, view_count=rng.randint(40, 600),
@@ -343,6 +402,20 @@ class Command(BaseCommand):
                            P("Keep this one quiet for now: we're planning a surprise for the anniversary."), notify=False)
         start_conversation(users["Skylark"], [users["Bluebird"]], "Joystick question",
                            P("Which pedals did you end up buying? I'm thinking of getting some."), notify=False)
+        convo = start_conversation(
+            users["Pathfinder"], [users["Skylark"]], "Scenic route",
+            P("Would you like to help choose the stops for Sunday's flight?"), notify=False,
+        )
+        add_message(convo, users["Skylark"], P("Yes! A lake and a mountain pass would be lovely."), notify=False)
+        convo = start_conversation(
+            users["Corsair"], [users["Nightjar"], users["Wingnut"]], "Formation practice",
+            P("Can you help welcome the new pilots before practice?"), notify=False,
+        )
+        add_message(convo, users["Nightjar"], P("Happy to help with the briefing."), notify=False)
+        start_conversation(
+            users["Halfpenny"], [users["Bluebird"]], "Screenshot idea",
+            P("The sunset pictures would make a nice gallery album."), notify=False,
+        )
 
     def chat(self, users):
         for i, (name, text) in enumerate(CHAT):
@@ -395,8 +468,10 @@ class Command(BaseCommand):
         album = gal.Album.objects.create(category=cats["Screenshots"], owner=users["Corsair"],
                                          name="Coastal patrol", description="Saturday's flight.")
         titles = ["Sunset over the bay", "Low pass", "Above the clouds", "Dawn patrol", "Mountain field",
-                  "Formation", "Golden hour", "Heading home", "Cloud surfing", "Long way north"]
+                  "Formation", "Golden hour", "Heading home", "Cloud surfing", "Long way north",
+                  "Lakeside approach", "Evening circuit", "Across the valley", "Morning departure"]
         names = list(users)
+        images = []
         for i, title in enumerate(titles):
             img = sky(1600, 1000, 100 + i)
             upload = jpeg(img, f"sample-{i + 1}.jpg")
@@ -406,9 +481,11 @@ class Command(BaseCommand):
             image.file.save(upload.name, upload, save=False)
             image.thumbnail.save(f"sample-{i + 1}_thumb.jpg", make_thumbnail(upload), save=False)
             image.save()
+            images.append(image)
             if i == 0:
                 gal.Comment.objects.create(image=image, author=users["Bluebird"], content=P("Wallpaper material!"))
                 gal.Comment.objects.create(image=image, author=users["Skylark"], content=P("How do you get colours like that?"))
+        return images
 
     def downloads(self, groups, users):
         cats = {}

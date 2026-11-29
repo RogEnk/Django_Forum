@@ -38,19 +38,20 @@
 
     <div class="page-head">
       <h1>Forums</h1>
+      {% if user.is_authenticated %}{% include "forums/_unread_actions.html" %}{% endif %}
     </div>
     {% for category in categories %}
     <details class="box category" data-forum="{{ category.pk }}"{% if category.pk not in collapsed_ids %} open{% endif %}>
       <summary class="box-title">{% if category.is_category %}{{ category.name }}{% else %}<a href="{{ category.get_absolute_url }}">{{ category.name }}</a>{% endif %}</summary>
       <ol class="rows">
         {% for forum in category.children.all %}{% if forum.pk in visible_ids %}
-        <li class="row forum-row">
+        <li class="row forum-row{% if user.is_authenticated %}{% if forum.pk in unread_ids %} unread{% else %} read{% endif %}{% endif %}">
           {% include "forums/_forum_icon.html" %}
           <div class="row-main">
             <h3 class="row-title"><a href="{{ forum.get_absolute_url }}">{{ forum.name }}</a></h3>
             {% if forum.description %}<p class="row-desc">{{ forum.description|striptags|truncatewords:40 }}</p>{% endif %}
             {% with subs=forum.children.all %}{% if subs %}
-            <ul class="subforums">{% for sub in subs %}{% if sub.pk in visible_ids %}<li><a href="{{ sub.get_absolute_url }}">{{ sub.name }}</a></li>{% endif %}{% endfor %}</ul>
+            <ul class="subforums">{% for sub in subs %}{% if sub.pk in visible_ids %}<li{% if sub.pk in unread_ids %} class="unread"{% endif %}><a href="{{ sub.get_absolute_url }}">{{ sub.name }}</a></li>{% endif %}{% endfor %}</ul>
             {% endif %}{% endwith %}
           </div>
           <div class="row-stats">

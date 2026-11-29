@@ -14,7 +14,9 @@ CREATE TABLE ibf_core_members (member_id INTEGER, name TEXT, email TEXT, members
     members_pass_salt TEXT, joined INTEGER, last_visit INTEGER, last_activity INTEGER,
     member_group_id INTEGER, mgroup_others TEXT, member_title TEXT, signature TEXT,
     pp_main_photo TEXT, member_posts INTEGER, temp_ban INTEGER, bday_day INTEGER, bday_month INTEGER,
-    bday_year INTEGER);
+    bday_year INTEGER, marked_site_read INTEGER DEFAULT 0);
+CREATE TABLE ibf_core_item_markers (item_key TEXT, item_member_id INTEGER, item_app TEXT,
+    item_app_key_1 INTEGER, item_global_reset INTEGER, item_read_array TEXT);
 CREATE TABLE ibf_core_pfields_data (pf_id INTEGER, pf_type TEXT);
 CREATE TABLE ibf_core_pfields_content (member_id INTEGER, field_1 TEXT, field_2 TEXT);
 CREATE TABLE ibf_forums_forums (id INTEGER, parent_id INTEGER, position INTEGER, name_seo TEXT, icon TEXT);
@@ -120,7 +122,7 @@ def build(bcrypt_hash):
                member_title="", signature="<p>sig</p>", pp_main_photo="monthly_2020_01/av.png",
                member_posts=2, temp_ban=-1 if member_id == 3 else 0,
                bday_day=14 if member_id == 2 else 0, bday_month=7 if member_id == 2 else 0,
-               bday_year=1970 if member_id == 2 else 0)
+               bday_year=1970 if member_id == 2 else 0, marked_site_read=T + 10 if member_id == 3 else 0)
 
     insert(db, "core_pfields_data", pf_id=1, pf_type="Text")
     insert(db, "core_pfields_data", pf_id=2, pf_type="Editor")
@@ -277,5 +279,13 @@ def build(bcrypt_hash):
     for member, key, preference in [(2, "new_private_message", "inline"), (3, "new_private_message", "inline,email"),
                                     (1, "new_likes", ""), (77, "new_private_message", "")]:
         insert(db, "core_notification_preferences", member_id=member, notification_key=key, preference=preference)
+    # Read markers: (member, app, forum, marked read at, {topic: read at}).
+    # Member 2's row uses the old PHP-serialized format; 77 isn't a member.
+    markers = [(1, "forums", 2, T + 20, '{"10": %d, "11": %d, "13": %d}' % (T + 500, T + 5, T + 500)),
+               (2, "forums", 2, 0, "a:1:{i:10;i:%d;}" % (T + 300)),
+               (1, "gallery", 1, T + 900, "{}"), (77, "forums", 2, T + 900, "{}")]
+    for i, (member, app, key, reset, read) in enumerate(markers, 1):
+        insert(db, "core_item_markers", item_key=f"k{i}", item_member_id=member, item_app=app,
+               item_app_key_1=key, item_global_reset=reset, item_read_array=read)
     db.commit()
     return Source(db, prefix="ibf_", placeholder="?")

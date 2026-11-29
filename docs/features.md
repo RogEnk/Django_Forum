@@ -9,6 +9,7 @@ of view. The screenshots come from the sample community that
 - [Reactions and pop-ups](#reactions-and-pop-ups)
 - [Mentions](#mentions)
 - [Ranks and reputation](#ranks-and-reputation)
+- [Unread content](#unread-content)
 - [Following topics by email](#following-topics-by-email)
 - [Private messages](#private-messages)
 - [Realtime chatbox](#realtime-chatbox)
@@ -119,6 +120,23 @@ the gender-neutral title shown above. Gender isn't shown anywhere else.
 
 The first rank needs 0 posts, the second 10, then 25, 50, 100 and on up to
 10,000 for the top rank. Both show on profiles too, and admins can change every name and number.
+
+## Unread content
+
+Signed-in members see what's new since they last read it. Forums with unread
+topics have a coloured icon (read ones are grey), unread topics are bold with a
+dot that jumps straight to the first unread post, and **Unread content** (under
+Forums, and on the forum index) lists every unread topic across the forums the
+member can read.
+
+- **Mark forum read** (on a forum, including its subforums) and **Mark all
+  read** clear the markers in one click.
+- Posts older than the unread window (admin > *Site settings*, 30 days by
+  default) and from before a member joined always count as read.
+- Old IPB links ending in `?do=getNewComment` or `?do=getLastComment` still
+  work, and the IPB import brings each member's read markers across.
+- It stores one marker per member and forum or topic read, not one per post,
+  and the hourly digest job prunes markers older than the window.
 
 ## Following topics by email
 

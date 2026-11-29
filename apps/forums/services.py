@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 
-from . import mentions, subscriptions
+from . import attachments, mentions, subscriptions
 from .models import Forum, Post, Topic
 
 
@@ -28,6 +28,7 @@ def create_topic(forum, author, title, content, ip=None):
         topic_count=F("topic_count") + 1, post_count=F("post_count") + 1, last_post=post
     )
     User.objects.filter(pk=author.pk).update(post_count=F("post_count") + 1)
+    attachments.link_to_post(post, author)
     transaction.on_commit(lambda: mentions.notify_post(post))
     return topic
 
@@ -41,6 +42,7 @@ def create_reply(topic, author, content, ip=None):
     Topic.objects.filter(pk=topic.pk).update(reply_count=F("reply_count") + 1, last_post_at=now)
     Forum.objects.filter(pk=topic.forum_id).update(post_count=F("post_count") + 1, last_post=post)
     User.objects.filter(pk=author.pk).update(post_count=F("post_count") + 1)
+    attachments.link_to_post(post, author)
     # Email followers once the reply is saved for good.
     transaction.on_commit(lambda: subscriptions.notify_reply(post))
     transaction.on_commit(lambda: mentions.notify_post(post))
@@ -52,6 +54,7 @@ def edit_post(post, editor, content, title=None):
     post.edited_at = timezone.now()
     post.edited_by_name = editor.username
     post.save(update_fields=["content", "edited_at", "edited_by_name"])
+    attachments.link_to_post(post, editor)
     transaction.on_commit(lambda: mentions.notify_post(post))  # names added in the edit
     if title and post.is_first_post and title.strip() != post.topic.title:
         post.topic.title = title.strip()

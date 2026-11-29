@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load media_tags %}
+
+{% block title %}Unread content{% endblock %}
+
+{% block content %}
+<nav class="crumbs"><a href="{% url 'forums:index' %}">Forums</a></nav>
+<div class="page-head">
+  <div>
+    <h1>Unread content</h1>
+    <p class="muted">Topics with posts you haven't read from the last {{ unread_days }} day{{ unread_days|pluralize }}. The dot takes you to the first unread post.</p>
+  </div>
+  {% if page.paginator.count %}
+  <form method="post" action="{% url 'forums:mark_read' %}">
+    {% csrf_token %}<input type="hidden" name="next" value="unread">
+    <button class="button small">Mark all read</button>
+  </form>
+  {% endif %}
+</div>
+{% include "forums/_pagination.html" %}
+<section class="box">
+  <h2 class="box-title">{{ page.paginator.count }} unread topic{{ page.paginator.count|pluralize }}</h2>
+  <ol class="rows">
+  {% for topic in page %}
+    <li class="row topic-row unread">
+      {% if topic.author %}{% avatar topic.author "avatar small" %}{% else %}{% avatar None "avatar small" %}{% endif %}
+      <div class="row-main">
+        <h3 class="row-title">
+          {% if topic.is_pinned %}<span class="badge pin">Pinned</span>{% endif %}
+          {% if topic.is_locked %}<span class="badge lock">Locked</span>{% endif %}
+          {% include "forums/_unread_dot.html" %}<a href="{{ topic.get_absolute_url }}?view=getnewpost">{{ topic.title }}</a>
+        </h3>
+        <p class="row-desc">In <a href="{{ topic.forum.get_absolute_url }}">{{ topic.forum.name }}</a> · by {% if topic.author %}<a href="{{ topic.author.get_absolute_url }}">{{ topic.author.username }}</a>{% else %}{{ topic.author_name|default:"Guest" }}{% endif %}, {{ topic.created_at|date:"M j, Y" }}</p>
+      </div>
+      <div class="row-stats">
+        <strong>{{ topic.reply_count }}</strong><span>repl{{ topic.reply_count|pluralize:"y,ies" }}</span>
+        <strong>{{ topic.view_count }}</strong><span>view{{ topic.view_count|pluralize }}</span>
+      </div>
+      <div class="row-last hide-small">
+        <span class="muted">Last reply<br>{{ topic.last_post_at|date:"M j, Y g:i A" }}</span>
+      </div>
+    </li>
+  {% empty %}
+    <li class="row padded muted">You're all caught up. Nothing new since your last visit.</li>
+  {% endfor %}
+  </ol>
+</section>
+{% include "forums/_pagination.html" %}
+{% endblock %}

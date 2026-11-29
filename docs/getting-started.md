@@ -71,12 +71,17 @@ The chatbox and pop-ups work, but only within this one process.
 - a welcome page, a banner, sidebar blocks and message-of-the-day quotes;
 - calendar events and birthdays (two of them today);
 - gallery categories with an album, images and comments;
+- generated aviation illustrations linked from a sample topic, and a few
+  NASAaero YouTube links in posts and chat (their availability may change);
 - downloads with screenshots, one file waiting for approval;
 - the Noto Emoji smileys for the chatbox.
 
-It refuses to run on a forum that already has content, and every sample
-member shares one password (`--password` changes it), so only use it on a
-test copy.
+It refuses to run on a forum that already has content by default. Every sample
+member shares one password (`--password` changes it), including a superuser.
+Use it only on an isolated test copy, never on a public or production site.
+Do not use `--force` on a forum with real data. YouTube thumbnails and videos
+load from YouTube and its availability and content are outside the forum's
+control; no video is downloaded by the demo command.
 
 ## Retaking the screenshots
 

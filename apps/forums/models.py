@@ -260,3 +260,45 @@ class Mention(models.Model):
 
     def __str__(self):
         return f"{self.by_name} mentioned {self.user} in {self.where}"
+
+
+class ForumRead(models.Model):
+    """Everything posted up to ``read_at`` counts as read for this member (see unread.py).
+
+    One row per member and forum after "Mark forum read", plus one row with no
+    forum for "Mark all read". Like IPB's markers, this keeps the table small:
+    no row per post.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="forum_reads")
+    forum = models.ForeignKey(Forum, null=True, blank=True, on_delete=models.CASCADE, related_name="reads")
+    read_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "forum"], name="one_forum_read_per_member"),
+            models.UniqueConstraint(
+                fields=["user"], condition=models.Q(forum__isnull=True), name="one_site_read_per_member",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user} read {self.forum or 'everything'} up to {self.read_at}"
+
+
+class TopicRead(models.Model):
+    """How far a member has read a topic: posts up to ``read_at`` are read.
+
+    Only kept while it says more than the member's forum marker and the unread
+    window, so old rows are pruned (``prune_read_markers``).
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="topic_reads")
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="reads")
+    read_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "topic"], name="one_topic_read_per_member")]
+
+    def __str__(self):
+        return f"{self.user} read {self.topic} up to {self.read_at}"

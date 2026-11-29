@@ -16,6 +16,7 @@ links. Skip this page if you're starting a new forum.
 | Private messages | Conversations and their participants |
 | Reactions | Reactions on posts and their reputation values (old "+1" reputation becomes Like, "-1" a negative reaction such as Dislike) |
 | Topic follows | Follows with each member's email frequency, and who turned off new message emails |
+| Read markers | Which topics each member has read, so their unread content carries over (only markers inside the unread window) |
 | Calendar | Events and members' birthdays |
 | Emoticons | The chatbox smiley set (swap them for Noto Emoji afterwards if you like) |
 | Pages add-on | Page content, used for the welcome page |
@@ -79,7 +80,7 @@ The steps, in order:
 
 ```
 groups members forums topics posts attachments messages pages
-gallery downloads emoticons events reactions motd follows files recount
+gallery downloads emoticons events reactions motd follows reads files recount
 ```
 
 Run any of them on their own, for example only `reactions` or `files`.

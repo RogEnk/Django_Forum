@@ -28,6 +28,10 @@ def _lines(value):
     return [part for part in re.split(r"[\s,]+", value) if part]
 
 
+def _extensions(value):
+    return [part.lower().lstrip(".") for part in _lines(value) if part.lstrip(".")]
+
+
 # Model field -> (setting / .env name, how to read the stored value)
 FIELDS = {
     "site_name": ("SITE_NAME", _text),
@@ -39,6 +43,7 @@ FIELDS = {
     "topic_emails": ("TOPIC_EMAILS", lambda v: v.strip().lower()),
     "digest_hour": ("DIGEST_HOUR", int),
     "digest_weekday": ("DIGEST_WEEKDAY", int),
+    "unread_days": ("UNREAD_DAYS", int),
     "registration_email_confirm": ("REGISTRATION_EMAIL_CONFIRM", bool),
     "stopforumspam": ("STOPFORUMSPAM", bool),
     "stopforumspam_min_confidence": ("STOPFORUMSPAM_MIN_CONFIDENCE", float),
@@ -46,6 +51,9 @@ FIELDS = {
     "block_disposable_email": ("BLOCK_DISPOSABLE_EMAIL", bool),
     "blocked_email_domains": ("BLOCKED_EMAIL_DOMAINS", _lines),
     "registration_min_seconds": ("REGISTRATION_MIN_SECONDS", int),
+    "attachment_max_mb": ("ATTACHMENT_MAX_MB", int),
+    "attachment_file_types": ("ATTACHMENT_FILE_TYPES", _extensions),
+    "attachment_image_max_px": ("ATTACHMENT_IMAGE_MAX_PX", int),
     "ipb_prefix": ("IPB_PREFIX", _text),
     "old_urls": ("OLD_URLS", _lines),
 }

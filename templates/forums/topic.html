@@ -34,7 +34,7 @@
 {% endif %}
 {% include "forums/_pagination.html" %}
 {% for post in page %}
-<article class="post{% if post.is_hidden %} hidden-post{% endif %}" id="post-{{ post.pk }}">
+<article class="post{% if post.is_hidden %} hidden-post{% endif %}" id="post-{{ post.pk }}" data-post="{{ post.pk }}">
   <aside class="post-author">
     {% if post.author %}
       <a class="author-name" href="{{ post.author.get_absolute_url }}">{{ post.author.username }}</a>
@@ -70,7 +70,15 @@
       {% endif %}
     </header>
     <div class="post-body">{{ post.content|clean_html }}</div>
-    {% include "forums/_reactions.html" %}
+    <div class="post-foot">
+      {% include "forums/_reactions.html" %}
+      {% if can_reply %}
+      <div class="quote-tools">
+        <button type="button" class="link" data-quote="{{ post.pk }}" title="Quote this post in your reply (or just the text you've selected in it)">Quote</button>
+        <button type="button" class="multiquote" data-multiquote="{{ post.pk }}" aria-pressed="false" title="Add to multi-quote: pick several posts, then quote them all at once">+ Multi-quote</button>
+      </div>
+      {% endif %}
+    </div>
     {% if post.author.signature %}<div class="signature">{{ post.author.signature|clean_signature }}</div>{% endif %}
   </div>
 </article>
@@ -80,7 +88,7 @@
 {% if can_reply %}
 <section class="box reply-box" id="reply">
   <h2 class="box-title">Reply to this topic</h2>
-  <form method="post" action="{% url 'forums:reply' topic.pk %}" class="stacked">
+  <form method="post" action="{% url 'forums:reply' topic.pk %}" class="stacked" id="reply-form">
     {% csrf_token %}
     {{ form.content }}
     <button type="submit" class="button primary">Post reply</button>
@@ -91,6 +99,13 @@
 {% elif topic.is_locked %}
 <p class="muted">This topic is locked.</p>
 {% endif %}
+{% if can_reply %}
+<div class="multiquote-bar" id="multiquote-bar" hidden>
+  <button type="button" class="button primary" data-multiquote-insert>Quote <span data-multiquote-count>0</span> posts</button>
+  <button type="button" class="link" data-multiquote-clear>Clear</button>
+</div>
+{% endif %}
 {% endblock %}
 
-{% block scripts %}{% if can_reply %}{% include "forums/_editor.html" %}{% endif %}{% endblock %}
+{% block scripts %}{% if can_reply %}{% include "forums/_editor.html" %}
+{% load static %}<script src="{% static 'js/quotes.js' %}" data-topic="{{ topic.pk }}" data-quote-url="{% url 'forums:quote_post' 0 %}"></script>{% endif %}{% endblock %}

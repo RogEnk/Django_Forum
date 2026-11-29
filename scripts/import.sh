@@ -7,7 +7,7 @@
 #   ./scripts/import.sh members events     # only these steps
 #
 # Steps: groups members forums topics posts attachments messages pages
-#        gallery downloads emoticons events reactions motd follows files recount
+#        gallery downloads emoticons events reactions motd follows reads files recount
 # Checking every upload takes a while, so the "files" step only runs when you
 # name it, and then it reads /ipb-uploads (and /ipb-downloads for the
 # Downloads add-on).

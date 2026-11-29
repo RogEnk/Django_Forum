@@ -457,7 +457,7 @@ so lists and pages stay fast.
    shows the exact lines.
 
    ```apache
-   <LocationMatch "^(/forums/media/downloads/files/|/forums/media/ipb-downloads/(?!.*\.(?i:jpe?g|png|gif|webp)$))">
+   <LocationMatch "^(/forums/media/downloads/files/|/forums/media/attachments/files/|/forums/media/ipb-downloads/(?!.*\.(?i:jpe?g|png|gif|webp)$))">
        Require all denied
    </LocationMatch>
    ```

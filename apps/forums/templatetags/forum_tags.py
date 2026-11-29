@@ -5,6 +5,8 @@ from django import template
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from ..quotes import render_citations
+
 register = template.Library()
 
 ALLOWED_TAGS = {
@@ -17,7 +19,11 @@ ALLOWED_ATTRIBUTES = {
     "*": {"class", "title"},
     "a": {"href"},
     "img": {"src", "alt", "width", "height"},
-    "blockquote": {"data-ipsquote-username", "data-ipsquote-timestamp"},
+    # IPB-style quotes (see apps/forums/quotes.py).
+    "blockquote": {
+        "data-ipsquote", "data-ipsquote-username", "data-ipsquote-timestamp", "data-ipsquote-userid",
+        "data-ipsquote-contentcommentid", "data-ipsquote-contentapp",
+    },
     "td": {"colspan", "rowspan"},
     "th": {"colspan", "rowspan"},
     "iframe": {"src", "width", "height", "allowfullscreen"},
@@ -155,7 +161,7 @@ def clean_signature(value):
 def clean_html(value):
     """Render stored post HTML safely, stripping scripts and unsafe attributes."""
     html = _IFRAME_TAG_RE.sub(_use_embed_src, value or "")
-    return mark_safe(mark_mentions(lite_embeds(sanitize(html))))
+    return mark_safe(render_citations(mark_mentions(lite_embeds(sanitize(html)))))
 
 
 _COLOR_RE = __import__("re").compile(r"color\s*:\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})")

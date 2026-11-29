@@ -7,8 +7,9 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import F, Prefetch, Q, Sum
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts import ranks
@@ -20,9 +21,12 @@ from apps.gallery.permissions import visible_images
 from apps.pages import motd
 from apps.pages.models import MotdQuote, SidebarBlock
 
+from django.template.defaultfilters import filesizeformat
 from django.views.decorators.csrf import csrf_exempt
 
-from . import collapsed, permissions, reactions, services, subscriptions
+from apps.downloads import sending
+
+from . import attachments, collapsed, permissions, quotes, reactions, services, subscriptions, unread
 from .forms import PostForm, TopicForm
 from .models import Attachment, Forum, Post, Reaction, Topic, TopicSubscription
 
@@ -62,6 +66,8 @@ def index(request):
     User = get_user_model()
     totals = Forum.objects.filter(pk__in=visible_ids).aggregate(topics=Sum("topic_count"), posts=Sum("post_count"))
     online = User.objects.filter(last_activity__gte=timezone.now() - ONLINE_WINDOW).order_by("username")
+    readable_ids = permissions.forums_where(request.user, "read").values_list("pk", flat=True)
+    unread_ids = unread.Tracker(request.user).unread_forum_ids(readable_ids) & visible_ids
     return render(
         request,
         "forums/index.html",
@@ -69,6 +75,7 @@ def index(request):
             "categories": categories,
             "visible_ids": visible_ids,
             "collapsed_ids": collapsed.collapsed_ids(request),
+            "unread_ids": unread_ids,
             "totals": totals,
             "member_count": User.objects.filter(is_active=True).count(),
             "newest_member": User.objects.filter(is_active=True).order_by("-date_joined").first(),
@@ -108,7 +115,15 @@ def forum_detail(request, pk, slug=None, page_number=None):
         raise Http404
     topics = forum.topics.filter(is_hidden=False).select_related("author")
     page = Paginator(topics, TOPICS_PER_PAGE).get_page(page_number or request.GET.get("page"))
-    subforums = permissions.forums_where(request.user, "view").filter(parent=forum)
+    subforums = list(permissions.forums_where(request.user, "view").filter(parent=forum))
+    tracker = unread.Tracker(request.user)
+    if tracker.active and permissions.can(request.user, "read", forum):
+        tracker.annotate(page.object_list)
+    if tracker.active and subforums:
+        readable = set(permissions.forums_where(request.user, "read").values_list("pk", flat=True))
+        unread_subs = tracker.unread_forum_ids(set(unread.descendants(forum)) & readable)
+        for sub in subforums:
+            sub.is_unread = sub.pk in unread_subs
     return render(
         request,
         "forums/forum.html",
@@ -116,6 +131,7 @@ def forum_detail(request, pk, slug=None, page_number=None):
             "forum": forum,
             "page": page,
             "subforums": subforums,
+            "can_mark_read": tracker.active,
             "can_start": request.user.is_authenticated
             and not forum.is_category
             and permissions.can(request.user, "start_topics", forum),
@@ -136,6 +152,20 @@ def topic_detail(request, pk, slug=None, page_number=None):
     if not is_mod:
         posts = posts.filter(is_hidden=False)
 
+    tracker = unread.Tracker(request.user)
+    # "Jump to first unread": ?view=getnewpost, or IPB's ?do=getNewComment.
+    # Everything read (or a guest) goes to the last post, as in IPB.
+    jump = request.GET.get("view") or request.GET.get("do") or ""
+    if jump.lower() in ("getnewpost", "getnewcomment", "getlastcomment", "getlastpost"):
+        target = None
+        if jump.lower() in ("getnewpost", "getnewcomment"):
+            target = unread.first_unread_post(tracker, topic, posts)
+        target = target or posts.order_by("-created_at", "-pk").first()
+        if target:
+            before = posts.filter(created_at__lt=target.created_at).count()
+            page = before // POSTS_PER_PAGE + 1
+            return redirect(f"{topic.get_absolute_url()}?page={page}#post-{target.pk}")
+
     # Old IPB links to a single post: /topic/12-title/?do=findComment&comment=345
     comment = request.GET.get("comment")
     if comment and comment.isdigit():
@@ -155,6 +185,11 @@ def topic_detail(request, pk, slug=None, page_number=None):
         post.sandbox_supporter = post.author_id in donors
     reactions.annotate(page, request.user)
     ranks.annotate((post.author for post in page), forum=topic.forum)
+    if tracker.active and page.object_list:
+        seen = max(post.created_at for post in page)
+        if not page.has_next():
+            seen = max(seen, topic.last_post_at)
+        unread.mark_topic_read(tracker, topic, seen)
     subscription = None
     if request.user.is_authenticated:
         subscription = TopicSubscription.objects.filter(user=request.user, topic=topic).first()
@@ -169,12 +204,34 @@ def topic_detail(request, pk, slug=None, page_number=None):
             "can_reply": can_reply(request.user, topic),
             "subscription": subscription,
             "follow_choices": TopicSubscription.FREQUENCIES,
-            "form": PostForm(),
+            "form": with_uploads(PostForm(), request.user, topic.forum),
             "is_mod": is_mod,
             "move_targets": Forum.objects.filter(is_category=False).exclude(pk=topic.forum_id)
             if is_mod else [],
         },
     )
+
+
+def readable_post(request, pk):
+    """The post if this visitor may read it, else 404."""
+    post = get_object_or_404(Post.objects.select_related("topic__forum", "author"), pk=pk)
+    is_mod = request.user.is_authenticated and request.user.is_forum_moderator
+    if not permissions.can(request.user, "read", post.topic.forum):
+        raise Http404
+    if (post.topic.is_hidden or post.is_hidden) and not is_mod:
+        raise Http404
+    return post
+
+
+def go_to_post(request, pk):
+    """A short link to one post, used by the links on quotes."""
+    return redirect(readable_post(request, pk).get_absolute_url())
+
+
+@login_required
+def quote_post(request, pk):
+    """A post's author and text, for the Quote and multi-quote buttons."""
+    return JsonResponse(quotes.quote_data(readable_post(request, pk)))
 
 
 @login_required
@@ -237,6 +294,7 @@ def followed_topics(request):
         .order_by("-topic__last_post_at")
     )
     page = Paginator(subs, TOPICS_PER_PAGE).get_page(request.GET.get("page"))
+    unread.Tracker(request.user).annotate(sub.topic for sub in page)
     return render(request, "forums/followed.html", {
         "page": page,
         "follow_choices": TopicSubscription.FREQUENCIES,
@@ -266,6 +324,107 @@ def unsubscribe(request, token):
     })
 
 
+def can_upload(user, forum):
+    return user.is_authenticated and not forum.is_category and permissions.can(user, "upload", forum)
+
+
+def with_uploads(form, user, forum):
+    """Let the form's editor attach images and files, if the member may upload here."""
+    if can_upload(user, forum):
+        rules = attachments.limits()
+        form.fields["content"].widget.attrs.update({
+            "data-upload-url": reverse("forums:upload", args=[forum.pk]),
+            "data-upload-max": rules["max_bytes"],
+            "data-upload-types": " ".join(rules["types"]),
+        })
+    return form
+
+
+@login_required
+def upload(request, pk):
+    """Store an image or file dropped into the editor; the post links it once saved."""
+    if request.method != "POST":
+        raise PermissionDenied
+    forum = get_object_or_404(Forum, pk=pk)
+    if not can_upload(request.user, forum):
+        return JsonResponse({"error": "You can't attach files in this forum."}, status=403)
+    uploaded = request.FILES.get("file")
+    if uploaded is None:
+        return JsonResponse({"error": "No file arrived. It may be bigger than the server allows."}, status=400)
+    try:
+        attachment = attachments.save_upload(uploaded, request.user)
+    except attachments.UploadError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    data = attachments.as_json(attachment)
+    data["size_label"] = filesizeformat(attachment.size)
+    return JsonResponse(data)
+
+
+def attachment_file(request, pk):
+    """Download a file attached to a post, if the visitor may download in its forum."""
+    attachment = get_object_or_404(Attachment.objects.select_related("post__topic__forum"), pk=pk)
+    post = attachment.post
+    if post is None:
+        # Uploaded but not posted yet: only its uploader can open it.
+        if not (request.user.is_authenticated and attachment.uploader_id == request.user.pk):
+            raise Http404
+    else:
+        is_mod = request.user.is_authenticated and request.user.is_forum_moderator
+        forum = post.topic.forum
+        if (post.is_hidden or post.topic.is_hidden) and not is_mod:
+            raise Http404
+        if not permissions.can(request.user, "read", forum):
+            raise Http404
+        if not permissions.can(request.user, "download", forum):
+            raise PermissionDenied
+    if not attachment.file:
+        raise Http404
+    if attachment.is_image:
+        return redirect(attachment.file.url)
+    Attachment.objects.filter(pk=attachment.pk).update(download_count=F("download_count") + 1)
+    # Attachments are small enough for the forum to send itself.
+    return sending.send_name(attachment.file.name, attachment.original_name, how=sending.DJANGO)
+
+
+UNREAD_PER_PAGE = 30
+
+
+@login_required
+def unread_content(request):
+    """Topics with posts the member hasn't read, newest activity first."""
+    tracker = unread.Tracker(request.user)
+    readable = permissions.forums_where(request.user, "read").values_list("pk", flat=True)
+    topics = (tracker.unread_topics(readable).select_related("forum", "author")
+              .order_by("-last_post_at", "-pk"))
+    page = Paginator(topics, UNREAD_PER_PAGE).get_page(request.GET.get("page"))
+    for topic in page:
+        topic.is_unread = True
+    return render(request, "forums/unread.html", {
+        "page": page,
+        "unread_days": unread.window_days(),
+    })
+
+
+@login_required
+def mark_read(request):
+    """Mark one forum (with its subforums), or everything, as read."""
+    if request.method != "POST":
+        raise PermissionDenied
+    forum_id = request.POST.get("forum")
+    if forum_id:
+        forum = get_object_or_404(Forum, pk=forum_id if forum_id.isdigit() else 0)
+        if not permissions.can(request.user, "view", forum):
+            raise Http404
+        unread.mark_forum_read(request.user, forum)
+        messages.success(request, f"{forum.name} is marked as read.")
+        return redirect(forum)
+    unread.mark_all_read(request.user)
+    messages.success(request, "Everything is marked as read.")
+    if request.POST.get("next") == "unread":
+        return redirect("forums:unread")
+    return redirect("forums:index")
+
+
 def can_reply(user, topic):
     if not user.is_authenticated:
         return False
@@ -279,7 +438,7 @@ def new_topic(request, pk):
     forum = get_object_or_404(Forum, pk=pk)
     if forum.is_category or not permissions.can(request.user, "start_topics", forum):
         raise PermissionDenied
-    form = TopicForm(request.POST or None)
+    form = with_uploads(TopicForm(request.POST or None), request.user, forum)
     if request.method == "POST" and form.is_valid():
         topic = services.create_topic(
             forum, request.user, form.cleaned_data["title"], form.cleaned_data["content"],
@@ -294,7 +453,7 @@ def reply(request, pk):
     topic = get_object_or_404(Topic.objects.select_related("forum"), pk=pk, is_hidden=False)
     if not can_reply(request.user, topic):
         raise PermissionDenied
-    form = PostForm(request.POST or None)
+    form = with_uploads(PostForm(request.POST or None), request.user, topic.forum)
     if request.method == "POST" and form.is_valid():
         post = services.create_reply(
             topic, request.user, form.cleaned_data["content"], ip=services.client_ip(request)
@@ -313,7 +472,7 @@ def edit_post(request, pk):
         raise PermissionDenied
     form_class = TopicForm if post.is_first_post else PostForm
     initial = {"content": post.content, "title": post.topic.title}
-    form = form_class(request.POST or None, initial=initial)
+    form = with_uploads(form_class(request.POST or None, initial=initial), request.user, post.topic.forum)
     if request.method == "POST" and form.is_valid():
         services.edit_post(post, request.user, form.cleaned_data["content"], form.cleaned_data.get("title"))
         return redirect(post.get_absolute_url())

@@ -21,7 +21,11 @@ urlpatterns = [
     path("forum/<int:pk>-<str:slug>/page/<int:page_number>/", views.forum_detail),
     path("forum/<int:pk>/new-topic/", views.new_topic, name="new_topic"),
     path("topic/<int:pk>/reply/", views.reply, name="reply"),
+    path("post/<int:pk>/", views.go_to_post, name="post"),
+    path("post/<int:pk>/quote/", views.quote_post, name="quote_post"),
     path("post/<int:pk>/edit/", views.edit_post, name="edit_post"),
+    path("forum/<int:pk>/upload/", views.upload, name="upload"),
+    path("attachment/<int:pk>/", views.attachment_file, name="attachment"),
     # IPB's Pages homepage lived at /forums/index.html/; it's now the site root.
     re_path(r"^index\.html/?$", RedirectView.as_view(pattern_name="pages:home", permanent=True)),
     path("topic/<int:pk>/moderate/", views.moderate_topic, name="moderate_topic"),
@@ -30,6 +34,8 @@ urlpatterns = [
     path("post/<int:pk>/react/", views.react, name="react"),
     path("topic/<int:pk>/follow/", views.follow_topic, name="follow_topic"),
     path("followed/", views.followed_topics, name="followed"),
+    path("unread/", views.unread_content, name="unread"),
+    path("mark-read/", views.mark_read, name="mark_read"),
     path("unsubscribe/<str:token>/", views.unsubscribe, name="unsubscribe"),
     # Under the forum's address (not the site root) so the web server proxies it.
     path("motd/another/", pages_views.motd_another, name="motd_another"),

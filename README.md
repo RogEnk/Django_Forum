@@ -67,6 +67,8 @@ schedule.
    To look around with sample content instead of an empty forum, run
    `podman compose exec web python manage.py demo_data` and sign in as
    Kestrel, Nightjar or Bluebird with the password `demo`.
+   Use this only on an isolated test forum: all sample accounts, including a
+   superuser, share that password. See [the sample community](docs/getting-started.md#the-sample-community).
 
 On Windows, run the commands from PowerShell inside the repo folder with
 Podman Desktop running. If `podman compose` isn't available, install

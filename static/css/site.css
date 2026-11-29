@@ -262,6 +262,26 @@ form.inline { display: inline; }
 .post-body { overflow-wrap: anywhere; font-size: 17px; line-height: 1.7; }
 .post-body img { max-width: 100%; height: auto; }
 .post-body blockquote { border-left: 3px solid var(--brand); background: var(--box-alt); margin: 8px 0; padding: 8px 12px; color: var(--text); }
+.post-body blockquote:has(> .ipsQuote_contents) { padding: 0; }
+.quote-citation { margin: -8px -12px 8px; padding: 6px 12px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.post-body blockquote:has(> .ipsQuote_contents) > .quote-citation { margin: 0; }
+.post-body .quote-citation a { color: var(--muted); }
+.post-body .quote-citation a::after { content: " ↑"; }
+.post-body .ipsQuote_contents { padding: 8px 12px; }
+.post-body .ipsQuote_contents > :first-child { margin-top: 0; }
+.post-body .ipsQuote_contents > :last-child { margin-bottom: 0; }
+/* Quote and multi-quote buttons under each post, and the multi-quote bar. */
+.post-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 14px; }
+.quote-tools { display: flex; align-items: center; gap: 14px; margin: 12px 0 0 auto; font-size: 14px; }
+.multiquote { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--link); cursor: pointer; font: inherit; }
+.multiquote.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.multiquote-bar { position: sticky; bottom: 12px; z-index: 20; display: flex; justify-content: center; align-items: center; gap: 14px; width: max-content; max-width: 100%; margin: 12px auto 0; padding: 8px 14px; background: var(--box); border-radius: 999px; box-shadow: var(--shadow), 0 2px 10px rgba(0, 0, 0, .2); }
+.multiquote-bar[hidden] { display: none; }
+/* A quote inside the editor is one block: move past it or delete it. */
+.ql-snow .ql-editor blockquote.ipsQuote { border-left: 3px solid var(--brand); background: var(--box-alt); margin: 8px 0; padding: 0; cursor: default; user-select: none; }
+.ql-editor .ipsQuote_citation { padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.ql-editor .ipsQuote_contents { padding: 6px 12px; max-height: 220px; overflow: auto; }
+.ql-editor .ipsQuote_contents img { max-width: 100%; height: auto; }
 .post.compact { display: block; padding: 12px 16px; }
 .hidden-post { opacity: 0.6; }
 .avatar { width: 64px; height: 64px; object-fit: cover; border-radius: 50%; display: block; margin-bottom: 6px; background: var(--line); }
@@ -282,6 +302,11 @@ form.inline { display: inline; }
 .errorlist { color: var(--danger); padding-left: 18px; }
 main > form.stacked, main > .narrow, .site-page { background: var(--box); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; }
 .editor { min-height: 160px; background: var(--input-bg); color: var(--text); }
+/* Uploads in the post editor (static/js/editor.js). */
+.ql-container.drop-target { outline: 2px dashed var(--link-accent); outline-offset: -4px; }
+.upload-status { margin: 4px 0 8px; font-size: 0.85em; }
+.upload-status.error { color: var(--danger); }
+.ql-snow .ql-toolbar button.ql-attach svg, .ql-toolbar.ql-snow button.ql-attach svg { width: 18px; height: 18px; }
 .ql-toolbar.ql-snow, .ql-container.ql-snow { border-color: var(--line); }
 
 /* Profiles, search, moderation */
@@ -477,3 +502,13 @@ a.mention:hover { text-decoration: underline; }
 .button[hidden], button[hidden] { display: none; }
 .plain-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
 .plain-table th, .plain-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); vertical-align: middle; }
+
+/* Unread markers (apps/forums/unread.py). Members only: guests see the plain look. */
+.unread-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.unread-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--link-accent); margin-right: 7px; vertical-align: 2px; }
+.unread-dot:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--link-accent) 30%, transparent); }
+.topic-row.read .row-title { font-weight: 400; }
+.forum-row.read .forum-icon { opacity: 0.4; filter: grayscale(1); }
+.forum-row.unread .row-title a, .subforums li.unread a { color: var(--text); }
+.forum-row.read .subforums li, .forum-row.unread .subforums li:not(.unread) { font-weight: 400; }
+.subforums li.unread::before { color: var(--link-accent); }

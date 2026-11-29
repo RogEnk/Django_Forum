@@ -58,7 +58,8 @@
     {% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %}
     <nav class="sub-nav">
       <ul class="wrap">
-        <li><a href="{% url 'forums:index' %}"{% if section == 'forums' %} class="active"{% endif %}>Forums</a></li>
+        <li><a href="{% url 'forums:index' %}"{% if section == 'forums' and request.resolver_match.url_name != 'unread' %} class="active"{% endif %}>Forums</a></li>
+        {% if user.is_authenticated %}<li><a href="{% url 'forums:unread' %}"{% if request.resolver_match.url_name == 'unread' %} class="active"{% endif %}>Unread content</a></li>{% endif %}
         {% if addons.gallery %}<li><a href="{% url 'gallery:index' %}"{% if section == 'gallery' %} class="active"{% endif %}>Gallery</a></li>{% endif %}
         {% if addons.downloads %}<li><a href="{% url 'downloads:index' %}"{% if section == 'downloads' %} class="active"{% endif %}>Downloads</a></li>{% endif %}
         <li><a href="{% url 'events:index' %}"{% if section == 'events' %} class="active"{% endif %}>Calendar</a></li>

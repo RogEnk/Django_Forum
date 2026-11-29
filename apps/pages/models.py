@@ -224,6 +224,10 @@ class SiteSettings(models.Model):
         choices=list(enumerate(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])),
         help_text="Weekly digests go out on this day.",
     )
+    unread_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="unread window (days)",
+        help_text="Posts older than this always count as read, so Unread content stays short. Default 30.",
+    )
     registration_email_confirm = models.BooleanField(
         null=True, verbose_name="confirm sign-ups by email",
         help_text="New accounts stay inactive until the emailed link is clicked.",
@@ -249,6 +253,20 @@ class SiteSettings(models.Model):
     registration_min_seconds = models.PositiveSmallIntegerField(
         null=True, blank=True, verbose_name="minimum seconds on the sign-up form",
         help_text="Bots fill in forms instantly; people take longer than this.",
+    )
+    attachment_max_mb = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name="largest file (MB)",
+        help_text="The biggest file a member can attach to a post. The web server may have its own limit too.",
+    )
+    attachment_file_types = models.TextField(
+        blank=True, null=True, verbose_name="allowed file types",
+        help_text="File extensions members may attach, separated by spaces, e.g. jpg png pdf zip. "
+                  "Web page and script types (html, svg, js, php and so on) are always refused.",
+    )
+    attachment_image_max_px = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name="shrink photos to (pixels)",
+        help_text="Photos wider or taller than this are made smaller, and their hidden details "
+                  "(such as GPS location) are removed. 0 keeps them as uploaded.",
     )
     ipb_prefix = models.CharField(
         max_length=50, blank=True, null=True, verbose_name="IPB table prefix",

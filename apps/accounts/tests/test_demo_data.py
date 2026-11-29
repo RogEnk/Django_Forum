@@ -7,9 +7,11 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from apps.accounts.models import User
+from apps.chat.models import ChatMessage
 from apps.downloads.models import File
-from apps.forums.models import Forum, Topic
+from apps.forums.models import Forum, Post, Topic
 from apps.gallery.models import Image
+from apps.messaging.models import Conversation
 
 
 class DemoDataTests(TestCase):
@@ -23,11 +25,26 @@ class DemoDataTests(TestCase):
         self.assertEqual(User.objects.count(), 8)
         self.assertTrue(User.objects.get(username="Bluebird").check_password("demo"))
         self.assertGreater(Topic.objects.count(), 5)
-        self.assertEqual(Image.objects.count(), 10)
+        self.assertGreater(Image.objects.count(), 10)
         self.assertEqual(File.objects.filter(is_approved=False).count(), 1)
         self.assertEqual(self.client.get("/").status_code, 200)
         # The staff-only forum is hidden from visitors.
         self.assertNotContains(self.client.get("/"), "Moderators&#x27; lounge")
+
+    def test_expanded_demo_shows_local_gallery_media_and_video(self):
+        with override_settings(MEDIA_ROOT=self.media):
+            call_command("demo_data", stdout=io.StringIO())
+            picture = Image.objects.get(title="Sunset over the bay")
+            self.assertTrue(picture.file.storage.exists(picture.file.name))
+            topic = Topic.objects.get(title="Share a favorite flight screenshot")
+            response = self.client.get(topic.get_absolute_url())
+            self.assertContains(response, picture.file.url)
+            self.assertContains(response, picture.get_absolute_url())
+            video = Topic.objects.get(title="NASA video: how helicopters fly")
+            self.assertContains(self.client.get(video.get_absolute_url()), 'data-yt="vmQbdM-pY94"')
+            self.assertTrue(Post.objects.filter(topic=video, is_first_post=False).exists())
+            self.assertTrue(ChatMessage.objects.filter(content__contains="uHiIsA7J8HI").exists())
+            self.assertTrue(Conversation.objects.filter(title="Scenic route", messages__content__contains="lake").exists())
 
     def test_refuses_a_forum_with_content(self):
         Forum.objects.create(name="Existing")
