@@ -19,6 +19,7 @@ document.addEventListener("DOMContentLoaded", () => {
       },
     });
     if (textarea.value) quill.clipboard.dangerouslyPasteHTML(textarea.value);
+    if (window.DjangoraMentions) window.DjangoraMentions.attachQuill(quill);
     textarea.form.addEventListener("submit", () => {
       const hasContent = quill.getText().trim() || quill.root.querySelector("img");
       textarea.value = hasContent ? quill.root.innerHTML : "";

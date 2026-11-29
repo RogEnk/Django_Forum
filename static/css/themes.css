@@ -218,3 +218,17 @@ body.admin-theme-flightops {
 [data-theme="flightops"] .ql-snow .ql-fill { fill: #b5c7d4; }
 [data-theme="flightops"] .ql-snow .ql-picker { color: #b5c7d4; }
 [data-theme="flightops"] img.emoticon { filter: none; }
+
+/* Reputation bar: brighter greens, reds and gold on the dark panel. */
+[data-theme="flightops"] .rep {
+  --rep-plus-hi: #8dffb4; --rep-plus: #2fbf71; --rep-plus-text: #4ee08a;
+  --rep-minus-hi: #ff8d84; --rep-minus: #e0303c; --rep-minus-text: #ff6b6b;
+  --rep-track: rgba(0, 0, 0, 0.35); --rep-off: rgba(143, 179, 199, 0.14);
+  --rep-gold-text: #ffd24a; --rep-blood-text: #ff4a4a;
+}
+[data-theme="flightops"] .rep-bar { box-shadow: inset 0 0 0 1px #24404f; }
+[data-theme="warbird"] .rep { --rep-plus-hi: #9bbf3c; --rep-plus: #4f7a1a; --rep-plus-text: #3f6315; }
+[data-theme="warbird"] .rep-label, [data-theme="coldwar"] .rep-label { text-transform: uppercase; letter-spacing: 0.05em; font-size: 12px; }
+[data-theme="barnstormer"] .rep-label { font-style: italic; }
+[data-theme="barnstormer"] .rep { --rep-track: rgba(90, 60, 20, 0.12); --rep-off: rgba(140, 110, 60, 0.25); }
+[data-theme="coldwar"] .rep-bar, [data-theme="coldwar"] .rep-bar i { border-radius: 0; }

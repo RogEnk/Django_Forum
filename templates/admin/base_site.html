@@ -35,6 +35,9 @@
   {% if user.has_usable_password %}
     <a href="{% url 'admin:password_change' %}">Change password</a> /
   {% endif %}
+  {% if user.donation_admin.enabled %}
+    <a href="{% url 'donations:access' %}">Donation settings</a> /
+  {% endif %}
   <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
     {% csrf_token %}
     <button type="submit">Log out</button>

@@ -20,6 +20,11 @@ def can_react(user, post):
     return bool(user.is_authenticated and post.author_id != user.pk and not post.is_hidden)
 
 
+def allowed(reaction, forum):
+    """Negative reactions can only be given in forums that allow them."""
+    return reaction.value >= 0 or forum.allow_negative_reactions
+
+
 def annotate(posts, user):
     """Give each post .reaction_summary [(reaction, count, names, others)], .my_reaction and .can_react."""
     posts = list(posts)
@@ -37,6 +42,7 @@ def annotate(posts, user):
             mine[post_id] = reaction_id
     kinds = {r.pk: r for r in Reaction.objects.all()}
     offered = [r for r in kinds.values() if r.is_active]
+    positive_only = [r for r in offered if r.value >= 0]
     for post in posts:
         counts = by_post.get(post.pk, {})
         post.reaction_summary = sorted(
@@ -46,7 +52,7 @@ def annotate(posts, user):
         )
         post.my_reaction = mine.get(post.pk)
         post.can_react = can_react(user, post)
-        post.reaction_choices = offered
+        post.reaction_choices = offered if post.topic.forum.allow_negative_reactions else positive_only
     return posts
 
 

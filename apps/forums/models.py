@@ -17,6 +17,14 @@ class Forum(models.Model):
     is_category = models.BooleanField(default=False)
     sort_order = models.PositiveIntegerField(default=0)
     icon = models.ImageField(upload_to="forum-icons/", blank=True, max_length=500)
+    allow_negative_reactions = models.BooleanField(
+        default=False, help_text="Offer negative reactions such as Dislike on posts here.",
+    )
+    separate_reputation = models.BooleanField(
+        "reputation counts only here", default=False,
+        help_text="Reactions here build a separate reputation bar shown only in this forum, "
+                  "and don't change members' site-wide reputation.",
+    )
     # Denormalised counters, kept up to date when posting and after imports.
     topic_count = models.PositiveIntegerField(default=0)
     post_count = models.PositiveIntegerField(default=0)
@@ -169,6 +177,10 @@ class Reaction(models.Model):
     position = models.PositiveIntegerField(default=0, help_text="Order in the picker.")
     is_active = models.BooleanField(default=True, help_text="Offer it in the picker. Past reactions still show.")
     is_laugh = models.BooleanField(default=False, help_text="Counts towards the message of the day.")
+    value = models.SmallIntegerField(
+        default=1, choices=[(1, "Positive (+1)"), (0, "Neutral (0)"), (-1, "Negative (-1)")],
+        help_text="What it adds to the post author's reputation.",
+    )
     ipb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
     class Meta:
@@ -224,3 +236,27 @@ class TopicSubscription(models.Model):
 
     def __str__(self):
         return f"{self.user} follows {self.topic} ({self.frequency})"
+
+
+class Mention(models.Model):
+    """Someone wrote @Name for a member, in a post or the chatbox (apps/forums/mentions.py).
+
+    It pops up for the member live, or on their next visit if they weren't on the site.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mentions")
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    by_name = models.CharField(max_length=150)
+    post = models.ForeignKey(Post, null=True, blank=True, on_delete=models.CASCADE, related_name="mentions")
+    where = models.CharField(max_length=255, help_text="The topic's title, or 'the chatbox'.")
+    url = models.CharField(max_length=500)
+    created_at = models.DateTimeField(default=timezone.now)
+    seen = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "seen"])]
+
+    def __str__(self):
+        return f"{self.by_name} mentioned {self.user} in {self.where}"

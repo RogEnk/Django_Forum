@@ -1,0 +1,37 @@
+{% extends "setup/base.html" %}
+{% block title %}Admin account{% endblock %}
+{% block content %}
+<h1>Your forum and admin account</h1>
+<p class="muted">The server settings are in place. Last step: name the forum and create the account that runs it.
+  When you continue, the setup wizard switches itself off for good and deletes the setup file.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="card">
+    <h2>The forum</h2>
+    <div class="field">{{ form.site_name.as_field_group }}</div>
+    <div class="field">{{ form.time_zone.as_field_group }}</div>
+    <datalist id="time-zones">{% for tz in time_zones %}<option value="{{ tz }}">{% endfor %}</datalist>
+    <div class="field">{{ form.from_email.as_field_group }}</div>
+  </div>
+  <div class="card">
+    <h2>Admin account</h2>
+    <div class="field">{{ form.username.as_field_group }}</div>
+    <div class="field">{{ form.email.as_field_group }}</div>
+    <div class="field">{{ form.password1.as_field_group }}</div>
+    <div class="field">{{ form.password2.as_field_group }}</div>
+    <p class="muted">Moving from Invision Power Board? Use the same name as your account there, so the import links the two.</p>
+  </div>
+  <button type="submit">Create account and finish</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var field = document.getElementById("id_time_zone");
+  if (field && !field.dataset.touched && field.value === "UTC" && window.Intl) {
+    try { field.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) {}
+  }
+})();
+</script>
+{% endblock %}

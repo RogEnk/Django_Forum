@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.utils.functional import cached_property
 
+from . import site_settings
+
 from .models import Banner, Favicon, Page
 
 
@@ -8,17 +10,18 @@ def nav_pages(request):
     from apps.accounts.themes import CHOICES, THEMES, current_theme
 
     theme = current_theme(request)
+    site = site_settings.get()
     return {
         "THEME": theme,
         "THEME_FONTS": THEMES[theme]["fonts"],
         "THEME_CHOICES": CHOICES,
         "nav_pages": lambda: list(Page.objects.filter(show_in_nav=True)),
-        "SITE_NAME": settings.SITE_NAME,
-        "SITE_LOGO": _logo_url(settings.SITE_LOGO),
+        "SITE_NAME": site.SITE_NAME,
+        "SITE_LOGO": _logo_url(site.SITE_LOGO),
         "site_banner": lambda: Banner.objects.filter(is_active=True).first(),
         "site_favicon": lambda: Favicon.objects.filter(is_active=True).first(),
         "addons": Addons(),
-        "SHOW_POWERED_BY": settings.SHOW_POWERED_BY,
+        "SHOW_POWERED_BY": site.SHOW_POWERED_BY,
         "APP_VERSION": settings.APP_VERSION,
     }
 

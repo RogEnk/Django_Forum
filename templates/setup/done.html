@@ -1,0 +1,23 @@
+{% extends "setup/base.html" %}
+{% load static %}
+{% block title %}Done{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Your forum is ready</h1>
+  <p>You're signed in as <strong>{{ user.username }}</strong>. The setup wizard is now off and the setup file is deleted;
+     from here on, server settings only change in the settings file, and everything else in the admin.</p>
+</div>
+<div class="card">
+  <h2>Add a passkey (recommended)</h2>
+  <p>A passkey signs you in with your fingerprint, face or device PIN instead of a password, and can't be phished.
+     It's a good idea for an admin account. You can add more later under your profile's Passkeys page.</p>
+  {% csrf_token %}
+  <p><button type="button" data-passkey="register"
+       data-options-url="{% url 'accounts:passkey_register_options' %}"
+       data-verify-url="{% url 'accounts:passkey_register_verify' %}"
+       data-done-url="{% url 'accounts:passkeys' %}">Add a passkey</button></p>
+  <p class="muted" data-passkey-status></p>
+</div>
+<p><a class="button" href="{% url 'admin:index' %}">Open the admin</a> <a class="button secondary" href="{% url 'forums:index' %}">Go to the forum</a></p>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/passkeys.js' %}"></script>{% endblock %}

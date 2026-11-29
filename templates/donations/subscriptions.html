@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sandbox subscriptions{% endblock %}
+{% block content %}
+<h1>Sandbox subscriptions</h1>
+{% include "donations/_admin_nav.html" %}
+<p>Reconciliation checks PayPal's transaction history; it does not treat an active subscription as a payment.</p>
+<ul>
+  {% for item in subscriptions %}
+  <li>{{ item.paypal_id }}: {{ item.get_status_display }}, ${{ item.amount_usd }} per month
+    <a href="{% url 'donations:subscription_reconcile' item.pk %}">Reconcile</a></li>
+  {% empty %}<li>No subscriptions.</li>{% endfor %}
+</ul>
+{% if subscription %}
+<h2>Reconcile {{ subscription.paypal_id }}</h2>
+<p>Choose an inclusive date range of at most 31 days. Use smaller ranges if PayPal reports multiple pages.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button class="button primary" type="submit">Reconcile</button>
+</form>
+{% endif %}
+{% endblock %}

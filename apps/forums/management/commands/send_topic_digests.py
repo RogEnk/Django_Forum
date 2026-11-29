@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand
 
 from apps.forums import subscriptions
 from apps.forums.models import TopicSubscription
+from apps.pages import site_settings
 
 
 class Command(BaseCommand):
@@ -18,5 +19,6 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, frequency=(), **options):
+        site_settings.activate_time_zone()
         for kind in frequency or (TopicSubscription.DAILY, TopicSubscription.WEEKLY):
             subscriptions.send_digests(kind, report=self.stdout.write)

@@ -1,0 +1,28 @@
+{% extends "setup/base.html" %}
+{% block title %}Setup code{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{% if step == 1 %}Set up your forum{% else %}Create your admin account{% endif %}</h1>
+  {% if step == 1 %}
+  <p>This forum hasn't been set up yet. To prove the server is yours, enter the code from the setup file.</p>
+  {% else %}
+  <p>The server settings are saved. Enter the setup code again to create the first admin account.</p>
+  {% endif %}
+  {% if key_ready %}
+  <p>Open <code>{{ key_file }}</code> in <code>{{ key_dir }}</code> on the server (with SFTP or your control panel's file manager) and copy the code in it.
+     It's also in the forum's log. You can replace the file with your own code of at least {{ min_length }} characters.</p>
+  {% else %}
+  <p class="warn">The forum couldn't create <code>{{ key_file }}</code> in <code>{{ key_dir }}</code>. Upload a plain text file with that name, holding a code of
+     at least {{ min_length }} characters that only you know, then enter the same code here.</p>
+  {% endif %}
+  {% if not secure %}<p class="warn muted">This page isn't using HTTPS, so the code and the settings you enter travel unencrypted.
+     Set up HTTPS first if you can.</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="field">{{ form.code.as_field_group }}</div>
+    <button type="submit">Continue</button>
+  </form>
+</div>
+<p class="muted">The setup file is deleted and this page switches itself off once setup is finished.</p>
+{% endblock %}

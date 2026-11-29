@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sandbox donation status{% endblock %}
+{% block content %}
+<h1>Sandbox donation status</h1>
+{% if order.monthly and order.subscription.status == "active" %}
+<p>PayPal reports that this sandbox subscription is active. Individual payments are verified separately.</p>
+<p>Manage or cancel it in your PayPal account.</p>
+{% elif order.payment_id and order.payment.status == "reversed" %}
+<p>PayPal reported that this sandbox payment was reversed.</p>
+{% elif order.payment_id %}
+<p>PayPal verified this sandbox payment. Thank you for testing.</p>
+{% if order.payment.adjustments.exists %}<p>An adjustment was reported; its final net effect may need reconciliation.</p>{% endif %}
+{% else %}
+<p>After approving in PayPal, confirm here. Approval alone is not a recorded payment.</p>
+{% if error %}<p>PayPal could not verify the payment yet. Please retry this confirmation.</p>{% endif %}
+<form method="post" action="{% url 'donations:complete' order.pk %}">
+  {% csrf_token %}
+  <button class="button primary" type="submit">Confirm sandbox payment</button>
+</form>
+{% endif %}
+{% endblock %}

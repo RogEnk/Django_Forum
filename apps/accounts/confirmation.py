@@ -1,11 +1,12 @@
 """Email confirmation links for new accounts."""
 
-from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+
+from apps.pages import site_settings
 
 from .models import User
 
@@ -22,9 +23,10 @@ tokens = ConfirmationTokenGenerator()
 
 
 def send(request, user):
+    site = site_settings.get()
     context = {
         "user": user,
-        "SITE_NAME": settings.SITE_NAME,
+        "SITE_NAME": site.SITE_NAME,
         "link": request.build_absolute_uri(
             f"{_confirm_path()}{urlsafe_base64_encode(force_bytes(user.pk))}/{tokens.make_token(user)}/"
         ),
@@ -32,7 +34,7 @@ def send(request, user):
     send_mail(
         render_to_string("accounts/confirm_email_subject.txt", context).strip(),
         render_to_string("accounts/confirm_email.txt", context),
-        None,
+        site.DEFAULT_FROM_EMAIL,
         [user.email],
     )
 

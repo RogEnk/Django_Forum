@@ -54,8 +54,8 @@ say "Restarting the forum"
 # --profile import also stops the IPB import database if it was left running;
 # otherwise podman can't remove the pod.
 $COMPOSE --profile import down
-# podman needs the mounted folders to exist (either may be a link).
-for d in ipb-uploads ipb-downloads; do [ -e "$d" ] || [ -L "$d" ] || mkdir "$d"; done
+# podman needs the mounted folders to exist (any may be a link).
+for d in ipb-uploads ipb-downloads data/config data/secrets; do [ -e "$d" ] || [ -L "$d" ] || mkdir -p "$d"; done
 $COMPOSE up -d || fail "the forum didn't start. Show the output of: $COMPOSE logs --tail 50 web"
 
 say "Waiting for the forum to answer"

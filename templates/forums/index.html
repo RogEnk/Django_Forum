@@ -10,7 +10,7 @@
       <h2 class="box-title accent">Chatbox</h2>
       {% if user.is_authenticated %}
       <form class="chat-form">
-        <input name="content" maxlength="1000" autocomplete="off" placeholder="Aa" aria-label="Chat message">
+        <input name="content" maxlength="1000" autocomplete="off" placeholder="Aa" aria-label="Chat message" data-mentions>
         {% if emoticons %}<button type="button" class="chat-smiley-toggle" aria-label="Emoticons" aria-expanded="{% if smileys_open %}true{% else %}false{% endif %}" aria-controls="chat-smileys" title="Emoticons"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="15" cy="10" r="1.4" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>{% endif %}
         <button type="submit" class="button primary">Send</button>
       </form>
@@ -79,6 +79,20 @@
   </div>
 
   <aside class="sidebar">
+    {% if sandbox_donations_enabled and user.is_active and user.is_staff %}
+    <section class="box">
+      <h2 class="box-title">Donations &mdash; sandbox preview</h2>
+      <div class="padded">
+        <p>Staff preview: test money only, not real donations.</p>
+        {% if donation_campaign %}
+          {% include "donations/_progress.html" with campaign=donation_campaign %}
+        {% else %}
+          <p>No target configured for this year.</p>
+        {% endif %}
+        <a class="button primary" href="{% url 'donations:index' %}">Donate in sandbox</a>
+      </div>
+    </section>
+    {% endif %}
     {% for block in sidebar_blocks %}
     <section class="box sidebar-block">
       <h2 class="box-title">{{ block.title }}</h2>
@@ -106,4 +120,5 @@
 {% endblock %}
 
 {% block scripts %}{{ emoticons|json_script:"chat-emoticons" }}<script src="{% static 'js/chatbox.js' %}"></script>
+{% if user.is_authenticated %}<script src="{% static 'js/mentions.js' %}" data-lookup="{% url 'accounts:mention_lookup' %}"></script>{% endif %}
 <script src="{% static 'js/collapse.js' %}" defer></script>{% endblock %}

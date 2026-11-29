@@ -14,6 +14,8 @@ class ChatMessage(models.Model):
     content = models.CharField(max_length=1000)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     is_deleted = models.BooleanField(default=False)
+    # Members named with @ in the message: [{"name", "id", "url"}] (apps/chat/mentions.py).
+    mentions = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -26,6 +28,8 @@ class ChatMessage(models.Model):
             "id": self.pk,
             "username": self.username,
             "avatar": self.user.avatar.url if self.user and self.user.avatar else "",
+            "profile": self.user.get_absolute_url() + ("#about" if self.user.about_me else "") if self.user else "",
+            "mentions": [{"name": m["name"], "url": m["url"]} for m in self.mentions or []],
             "content": self.content,
             "created_at": self.created_at.isoformat(),
         }

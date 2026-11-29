@@ -11,8 +11,11 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from apps.accounts import ranks
 from apps.addons.models import Addon
 from apps.chat.models import Emoticon
+from apps.donations.models import Campaign
+from apps.donations.supporters import supporter_ids
 from apps.gallery.permissions import visible_images
 from apps.pages import motd
 from apps.pages.models import MotdQuote, SidebarBlock
@@ -76,6 +79,10 @@ def index(request):
             # Set by chatbox.js when the emoticon panel is opened or closed.
             "smileys_open": request.COOKIES.get("chat_smileys") == "open",
             "sidebar_blocks": sidebar_blocks(request.user),
+            "donation_campaign": (
+                Campaign.objects.filter(year=timezone.localdate().year).first()
+                if request.user.is_active and request.user.is_staff else None
+            ),
         },
     )
 
@@ -143,7 +150,11 @@ def topic_detail(request, pk, slug=None, page_number=None):
         Topic.objects.filter(pk=topic.pk).update(view_count=F("view_count") + 1)
     for post in page:
         post.can_edit = services.can_edit(request.user, post)
+    donors = supporter_ids({post.author_id for post in page if post.author_id and post.author.show_supporter_badge})
+    for post in page:
+        post.sandbox_supporter = post.author_id in donors
     reactions.annotate(page, request.user)
+    ranks.annotate((post.author for post in page), forum=topic.forum)
     subscription = None
     if request.user.is_authenticated:
         subscription = TopicSubscription.objects.filter(user=request.user, topic=topic).first()
@@ -177,6 +188,8 @@ def react(request, pk):
     if not reactions.can_react(request.user, post):
         raise PermissionDenied
     reaction = get_object_or_404(Reaction, pk=request.POST.get("reaction") or 0, is_active=True)
+    if not reactions.allowed(reaction, post.topic.forum):
+        raise PermissionDenied
     if reactions.toggle(post, request.user, reaction):
         reactions.notify_author(post, request.user, reaction)
     if request.headers.get("X-Requested-With") == "fetch":

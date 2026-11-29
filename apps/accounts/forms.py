@@ -104,9 +104,12 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ("email", "title", "avatar", "signature", "birthday_day", "birthday_month", "birthday_year",
-                  "theme")
-        widgets = {"signature": forms.Textarea(attrs={"rows": 4, "class": "rich-text"})}
+        fields = ("email", "title", "avatar", "about_me", "signature", "birthday_day", "birthday_month", "birthday_year",
+                  "gender", "theme", "show_supporter_badge")
+        widgets = {
+            "about_me": forms.Textarea(attrs={"rows": 6, "class": "rich-text"}),
+            "signature": forms.Textarea(attrs={"rows": 4, "class": "rich-text"}),
+        }
         help_texts = {"title": "Shown under your name on your posts."}
 
     def clean(self):
@@ -125,3 +128,6 @@ class ProfileForm(forms.ModelForm):
 
     def clean_signature(self):
         return sanitize(self.cleaned_data["signature"])
+
+    def clean_about_me(self):
+        return sanitize(self.cleaned_data["about_me"])

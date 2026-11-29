@@ -7,6 +7,7 @@ of view. The screenshots come from the sample community that
 - [Front page](#front-page)
 - [Topics and posts](#topics-and-posts)
 - [Reactions and pop-ups](#reactions-and-pop-ups)
+- [Ranks and reputation](#ranks-and-reputation)
 - [Following topics by email](#following-topics-by-email)
 - [Private messages](#private-messages)
 - [Realtime chatbox](#realtime-chatbox)
@@ -59,7 +60,7 @@ and per member group. See [Member groups and permissions](admin-guide.md#member-
 ## Reactions and pop-ups
 
 Members react to posts with one of the reaction kinds (Like, Haha, Thanks,
-Confused and Sad out of the box), one per post. Clicking it again takes it
+Confused, Sad and Dislike out of the box), one per post. Clicking it again takes it
 back, and hovering a count shows who reacted.
 
 ![Picking a reaction](images/reaction-picker.png)
@@ -72,6 +73,43 @@ on your next visit.
 
 Admins rename, reorder or switch off reaction kinds, and pick each one's
 picture from the bundled Noto Emoji set.
+
+## Ranks and reputation
+
+Next to each post, under the member's picture, is a **reputation bar**. Each
+reaction to a member's posts adds its value to their reputation: +1 for Like,
+Haha and Thanks, nothing for Confused and Sad, and -1 for Dislike. Reaching a
+level lights another green segment, or a red one when reputation is below zero.
+The highest level turns the bar into a gold crown, and the lowest into a
+blood-red bar with horns.
+
+Negative reactions such as Dislike are only offered in forums an admin opens
+to them. A forum can also keep its reputation to itself: reactions there build
+a separate bar, shown only in that forum and marked with its name, and never
+change members' site-wide reputation. That suits a "roast zone" where
+thumbs-down are part of the fun.
+
+Below the member's group is their **rank**, with an icon. Ranks go up with
+post count, and the site uses one **rank theme** at a time:
+
+- **Military** (the default): Cadet, Airman, Corporal, Sergeant, Staff
+  Sergeant, Second and First Lieutenant, Captain, Major, Lieutenant Colonel,
+  Colonel, then Brigadier, Major, Lieutenant and full General, with insignia.
+- **Peasant to Monarch**: Peasant, Villager, Squire, Guard, Knight, Noble,
+  Peer of the Realm, Magnate, Grand Noble, Heir to the Throne, Monarch.
+- **Aviation Career**: Passenger up to Airline Captain, Test Pilot and Astronaut.
+- **Ages of Life**: Newborn, Toddler, Kid, Teenager ... Old Timer, Elder,
+  Ancient, Fossil.
+- **Corporate Ladder**: Intern up to CEO and Chairman of the Board.
+- **Gamer**: Noob, Rookie, Player ... Grandmaster, Legend, Godlike.
+
+Members can set their gender on **Edit profile** (Female, Male or Prefer not
+to say). Ranks with gendered titles then follow it: Dame or Knight, Baroness or
+Baron, Princess or Prince, Queen or King, Girl or Boy. Members who don't say get
+the gender-neutral title shown above. Gender isn't shown anywhere else.
+
+The first rank needs 0 posts, the second 10, then 25, 50, 100 and on up to
+10,000 for the top rank. Both show on profiles too, and admins can change every name and number.
 
 ## Following topics by email
 
@@ -219,7 +257,9 @@ The admin pages follow the signed-in member's theme too (see
   signature and recent posts.
 - Members edit their avatar, title, signature, email and birthday, and change
   their password or reset it by email.
-- Sign in with the member name or the email address.
+- Sign in with the member name or the email address, or with a **passkey**
+  (fingerprint, face or device PIN). Members add passkeys on their profile's
+  Passkeys page; the sign-in page then offers "Sign in with a passkey".
 - Sign-up is protected against spam: an emailed confirmation link,
   StopForumSpam lookups, a list of over 10,000 throwaway mail services, a
   hidden trap field and a minimum time to fill in the form. Each check can be

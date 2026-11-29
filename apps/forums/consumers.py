@@ -50,6 +50,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
     def mark_seen(self, kind):
         if kind == "message":
             from apps.messaging.notifications import mark_seen
+        elif kind == "mention":
+            from .mentions import mark_seen
         else:
             from .reactions import mark_seen
 

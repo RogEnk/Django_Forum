@@ -5,6 +5,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.utils.html import strip_tags
 
+from .mentions import find_mentions
 from .models import ChatMessage
 
 GROUP = "chatbox"
@@ -81,9 +82,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def save(self, user, content):
-        return ChatMessage.objects.create(
-            user=user, username=user.username, content=content
-        ).as_dict()
+        from apps.forums.mentions import notify_chat
+
+        message = ChatMessage.objects.create(
+            user=user, username=user.username, content=content, mentions=find_mentions(content),
+        )
+        notify_chat(user, message.mentions)
+        return message.as_dict()
 
     @database_sync_to_async
     def history(self):

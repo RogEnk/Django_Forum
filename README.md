@@ -152,6 +152,7 @@ and, if you're importing, moving over from IPB.
 python -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env    # without it, the forum starts its setup wizard
 python manage.py migrate
 python manage.py runserver
 ```
@@ -169,10 +170,11 @@ python manage.py test
 
 | App | What it holds |
 | --- | --- |
-| `apps/accounts` | Members, member groups, IPB password hashers |
+| `apps/accounts` | Members, member groups, passkeys, IPB password hashers |
 | `apps/forums` | Forums, per-group permissions, topics, posts, attachments |
 | `apps/messaging` | Private message conversations |
 | `apps/chat` | Realtime chatbox (Django Channels WebSocket at `/ws/chat/`) |
+| `apps/setup` | The first-run setup wizard (`/setup/`), off once setup is done |
 
 Every imported record keeps its IPB id in an `ipb_id` field, so the importer
 can be re-run safely and old IPB links can redirect to the new pages.

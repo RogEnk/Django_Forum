@@ -12,7 +12,8 @@
 # name it, and then it reads /ipb-uploads (and /ipb-downloads for the
 # Downloads add-on).
 #
-# Settings, read from .env (or the environment):
+# Settings, read from .env (or the environment). IPB_PREFIX and OLD_URLS can
+# also be set in the admin (Site settings); .env wins when both are set:
 #   IPB_PREFIX=ipb_      IPB's table prefix (sql_tbl_prefix in conf_global.php)
 #   OLD_URLS="https://example.com/forums http://example.com/forums"
 #                        the old forum's addresses, so links to it inside posts

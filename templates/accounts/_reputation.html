@@ -1,0 +1,55 @@
+{% with rep=member.reputation %}{% if rep %}
+<div class="rep{% if rep.sign %} rep-{{ rep.sign }}{% endif %}{% if rep.is_top %} rep-top{% endif %}" title="{% if rep.scope %}Reputation in {{ rep.scope }}{% else %}Reputation{% endif %} {% if rep.points > 0 %}+{% endif %}{{ rep.points }}: {{ rep.name }}">
+  {% if rep.is_top and rep.sign == "plus" %}
+  <svg class="rep-art" viewBox="0 -4 140 36" role="img" aria-label="Crown">
+    <defs>
+      <linearGradient id="rep-gold-{{ member.pk }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#f2c230"/><stop offset="1" stop-color="#9a6a00"/></linearGradient>
+      <linearGradient id="rep-gleam-{{ member.pk }}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="rep-clip-{{ member.pk }}"><path d="M30 18 L28 6 L42 12 L52 3 L62 11 L70 -1 L78 11 L88 3 L98 12 L112 6 L110 18 Z"/><rect x="4" y="16" width="132" height="14" rx="6"/></clipPath>
+    </defs>
+    <g fill="url(#rep-gold-{{ member.pk }})" stroke="#5c3d00" stroke-width="1.2" stroke-linejoin="round">
+      <path d="M30 18 L28 6 L42 12 L52 3 L62 11 L70 -1 L78 11 L88 3 L98 12 L112 6 L110 18 Z"/>
+      <rect x="4" y="16" width="132" height="14" rx="6"/>
+    </g>
+    <g stroke="#5c3d00" stroke-width=".8">
+      <circle cx="28" cy="6" r="2.6" fill="#3a7bd5"/><circle cx="52" cy="3" r="2.6" fill="#2fbf71"/>
+      <circle cx="70" cy="-0.5" r="3.2" fill="#d62839"/><circle cx="88" cy="3" r="2.6" fill="#2fbf71"/><circle cx="112" cy="6" r="2.6" fill="#3a7bd5"/>
+      <circle cx="40" cy="23" r="2.4" fill="#3a7bd5"/><path d="M70 19.5 L74 23 L70 26.5 L66 23 Z" fill="#d62839"/><circle cx="100" cy="23" r="2.4" fill="#3a7bd5"/>
+    </g>
+    <path d="M10 19 H130" stroke="#fffbe0" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round"/>
+    <g clip-path="url(#rep-clip-{{ member.pk }})"><rect class="rep-gleam" x="-40" y="-4" width="30" height="36" fill="url(#rep-gleam-{{ member.pk }})"/></g>
+  </svg>
+  {% elif rep.is_top %}
+  <svg class="rep-art" viewBox="0 -6 140 44" role="img" aria-label="Blood red bar">
+    <defs>
+      <linearGradient id="rep-blood-{{ member.pk }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0141e"/><stop offset=".5" stop-color="#8a0010"/><stop offset="1" stop-color="#3a0006"/></linearGradient>
+      <linearGradient id="rep-horn-{{ member.pk }}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5a0008"/><stop offset="1" stop-color="#120003"/></linearGradient>
+      <radialGradient id="rep-eye-{{ member.pk }}"><stop offset="0" stop-color="#fff3a0"/><stop offset=".5" stop-color="#ffb000"/><stop offset="1" stop-color="#ff4000" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g fill="url(#rep-horn-{{ member.pk }})" stroke="#9a0014" stroke-width="1" stroke-linejoin="round">
+      <path d="M10 16 C3 11 1 2 6 -5 C7 3 13 9 22 13 Z"/>
+      <path d="M130 16 C137 11 139 2 134 -5 C133 3 127 9 118 13 Z"/>
+      <path d="M36 13 L40 6 L44 13 Z M54 13 L58 7 L62 13 Z M78 13 L82 7 L86 13 Z M96 13 L100 6 L104 13 Z"/>
+    </g>
+    <g fill="url(#rep-blood-{{ member.pk }})" stroke="#1a0003" stroke-width="1.2">
+      <rect x="4" y="12" width="132" height="14" rx="3"/>
+    </g>
+    <g fill="#8a0010" stroke="#3a0006" stroke-width=".6">
+      <path d="M24 25 C24 30 21.5 32 21.5 34 A2.5 2.5 0 0 0 26.5 34 C26.5 32 24 30 24 25 Z"/>
+      <path d="M49 25 C49 28 47.5 29 47.5 30.5 A1.6 1.6 0 0 0 50.5 30.5 C50.5 29 49 28 49 25 Z"/>
+      <path d="M91 25 C91 31 88 33.5 88 35.5 A3 3 0 0 0 94 35.5 C94 33.5 91 31 91 25 Z"/>
+      <path d="M116 25 C116 28 114.5 29.5 114.5 31 A1.6 1.6 0 0 0 117.5 31 C117.5 29.5 116 28 116 25 Z"/>
+    </g>
+    <path d="M10 14.5 H130" stroke="#ff6060" stroke-opacity=".45" stroke-width="1.2" stroke-linecap="round"/>
+    <g class="rep-eyes">
+      <ellipse cx="63" cy="19" rx="6" ry="4" fill="url(#rep-eye-{{ member.pk }})"/><ellipse cx="77" cy="19" rx="6" ry="4" fill="url(#rep-eye-{{ member.pk }})"/>
+      <path d="M59 17 L67 19.5 L59 20.5 Z M81 17 L73 19.5 L81 20.5 Z" fill="#ffd84a"/>
+    </g>
+  </svg>
+  {% else %}
+  <div class="rep-bar" aria-hidden="true">{% for lit in rep.cells %}<i{% if lit %} class="on"{% endif %}></i>{% endfor %}</div>
+  {% endif %}
+  {% if rep.scope %}<div class="rep-scope">In {{ rep.scope }}</div>{% endif %}
+  <div class="rep-label">{{ rep.name }} <b>{% if rep.points > 0 %}+{% endif %}{{ rep.points }}</b></div>
+</div>
+{% endif %}{% endwith %}

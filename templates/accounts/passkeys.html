@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Passkeys{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Passkeys</h1>
+  <p>A passkey signs you in with your fingerprint, face or device PIN instead of your password. It's stored on your
+     phone, computer or security key (or synced by your password manager), and only works on this site, so it can't be phished.</p>
+  {% if passkeys %}
+  <table class="plain-table">
+    <thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {% for p in passkeys %}
+      <tr>
+        <td>{{ p }}</td>
+        <td>{{ p.created_at|date:"M j, Y" }}</td>
+        <td>{% if p.last_used_at %}{{ p.last_used_at|timesince }} ago{% else %}Never{% endif %}</td>
+        <td><form method="post" action="{% url 'accounts:passkey_delete' p.pk %}" class="inline">{% csrf_token %}<button type="submit" class="button small">Remove</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">You haven't added any passkeys yet.</p>
+  {% endif %}
+  <h2>Add a passkey</h2>
+  <form class="stacked" onsubmit="return false">
+    {% csrf_token %}
+    <div><label for="passkey-name">Name (to tell them apart)</label>
+      <input type="text" id="passkey-name" name="passkey_name" maxlength="100" placeholder="Such as My phone"></div>
+    <button type="button" class="button primary" data-passkey="register"
+      data-options-url="{% url 'accounts:passkey_register_options' %}"
+      data-verify-url="{% url 'accounts:passkey_register_verify' %}"
+      data-done-url="{% url 'accounts:passkeys' %}">Add a passkey</button>
+  </form>
+  <p class="muted" data-passkey-status></p>
+  <p class="muted">Your password keeps working too. Removing a passkey here doesn't delete it from your device.</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/passkeys.js' %}"></script>{% endblock %}

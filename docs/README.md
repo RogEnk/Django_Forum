@@ -48,6 +48,8 @@ invented.
   members pick for themselves; the admin follows the member's theme.
 - **Site pages:** an admin-editable welcome page, banner, favicon and
   sidebar blocks.
+- **Browser setup wizard** for a new site: settings tested and saved, first
+  admin created, then the wizard switches itself off. **Passkey** sign-in.
 - **Spam protection** on sign-up: email confirmation, StopForumSpam,
   throwaway-address blocking and bot traps.
 - **IPB 4 importer** that can be re-run safely and keeps old links working.

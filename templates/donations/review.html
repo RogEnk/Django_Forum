@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Review sandbox donation{% endblock %}
+{% block content %}
+<h1>Review sandbox donation</h1>
+<p>PayPal will ask you to approve a {% if order.monthly %}monthly{% else %}one-time{% endif %} sandbox charge of <strong>${{ order.amount_usd }} USD{% if order.monthly %} per month{% endif %}</strong>. PayPal determines any currency conversion.</p>
+{% if order.monthly %}<p>The subscription continues monthly until cancelled through PayPal. PayPal may retry missed payments. Payments and fees are recorded only after PayPal verification.</p>{% endif %}
+{% if error %}<p>PayPal could not start this donation. Please retry; do not create another request until this one has been resolved.</p>{% endif %}
+{% if order.payment_id %}
+<p>This donation has already been completed.</p>
+{% else %}
+<form method="post" action="{% url 'donations:start' order.pk %}">
+  {% csrf_token %}
+  <button class="button primary" type="submit">Continue to PayPal sandbox</button>
+</form>
+{% endif %}
+{% endblock %}

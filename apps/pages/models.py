@@ -179,3 +179,98 @@ class Favicon(models.Model):
     def url(self):
         """The file's address, changed on each save so browsers drop a cached old icon."""
         return f"{self.icon.url}?v={int(self.updated_at.timestamp())}"
+
+
+class SiteSettings(models.Model):
+    """Settings an admin can change without shell access (one row, see site_settings.py).
+
+    An empty field means "use the default". A variable set in .env always wins,
+    and the admin page shows that field as locked.
+    """
+
+    site_name = models.CharField(
+        max_length=100, blank=True, null=True, help_text="Shown in the header, page titles and emails."
+    )
+    site_logo = models.CharField(
+        max_length=500, blank=True, null=True,
+        help_text="Header logo: a full address (https://...), or a path under the media folder such as "
+                  "site/logo.png. Empty shows the site name as text.",
+    )
+    show_powered_by = models.BooleanField(
+        null=True, verbose_name="show \"Powered by Djangora\"", help_text="The credit in the site footer."
+    )
+    time_zone = models.CharField(
+        max_length=64, blank=True, null=True, help_text="Times on the site and when digests go out."
+    )
+    site_url = models.CharField(
+        max_length=200, blank=True, null=True, verbose_name="site address",
+        help_text="Used for links in emails, e.g. https://example.com (no path; the forum's own path is added).",
+    )
+    default_from_email = models.CharField(
+        max_length=254, blank=True, null=True, verbose_name="emails come from",
+        help_text="The From line of emails, e.g. My Forum &lt;noreply@example.com&gt;. The mail server must allow it.",
+    )
+    topic_emails = models.CharField(
+        max_length=10, blank=True, null=True, verbose_name="member emails",
+        choices=[("all", "All members"), ("staff", "Only staff (for testing)"), ("off", "Off")],
+        help_text="Topic follow emails, private message emails and digests.",
+    )
+    digest_hour = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=[(h, f"{h:02d}:00") for h in range(24)],
+        help_text="Daily digests go out at this hour (site time zone). Needs the hourly digest job.",
+    )
+    digest_weekday = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        choices=list(enumerate(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])),
+        help_text="Weekly digests go out on this day.",
+    )
+    registration_email_confirm = models.BooleanField(
+        null=True, verbose_name="confirm sign-ups by email",
+        help_text="New accounts stay inactive until the emailed link is clicked.",
+    )
+    stopforumspam = models.BooleanField(
+        null=True, verbose_name="check Stop Forum Spam",
+        help_text="Look up the sign-up's IP and (hashed) email at stopforumspam.com.",
+    )
+    stopforumspam_min_confidence = models.FloatField(
+        null=True, blank=True, verbose_name="Stop Forum Spam confidence",
+        help_text="Refuse sign-ups listed with at least this confidence (0 to 100).",
+    )
+    stopforumspam_timeout = models.FloatField(
+        null=True, blank=True, verbose_name="Stop Forum Spam timeout",
+        help_text="Seconds to wait for stopforumspam.com before letting the sign-up through.",
+    )
+    block_disposable_email = models.BooleanField(
+        null=True, verbose_name="block throwaway email services",
+    )
+    blocked_email_domains = models.TextField(
+        blank=True, null=True, help_text="More email domains to refuse, one per line (e.g. spam.example).",
+    )
+    registration_min_seconds = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="minimum seconds on the sign-up form",
+        help_text="Bots fill in forms instantly; people take longer than this.",
+    )
+    ipb_prefix = models.CharField(
+        max_length=50, blank=True, null=True, verbose_name="IPB table prefix",
+        help_text="For imports: sql_tbl_prefix in IPB's conf_global.php, e.g. ipb_.",
+    )
+    old_urls = models.TextField(
+        blank=True, null=True, verbose_name="old forum addresses",
+        help_text="For imports: the old forum's addresses, one per line, so links to it inside posts "
+                  "point at the new forum (e.g. https://example.com/forums).",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "site settings"
+        verbose_name_plural = "site settings"
+
+    def __str__(self):
+        return "Site settings"
+
+    def save(self, *args, **kwargs):
+        from . import site_settings
+
+        self.pk = 1
+        super().save(*args, **kwargs)
+        site_settings.clear_cache()

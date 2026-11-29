@@ -28,7 +28,7 @@
     return img;
   }
 
-  function addText(parent, text) {
+  function addEmoticons(parent, text) {
     if (!emoticonRe) { parent.append(text); return; }
     let last = 0;
     for (const match of text.matchAll(emoticonRe)) {
@@ -36,6 +36,26 @@
       last = match.index + match[0].length;
     }
     parent.append(text.slice(last));
+  }
+
+  // @Name for a member the server found in the message becomes a link to their profile.
+  function addText(parent, text, mentions) {
+    if (!mentions || !mentions.length) { addEmoticons(parent, text); return; }
+    const byName = new Map(mentions.map((m) => [m.name.toLowerCase(), m.url]));
+    const names = mentions.map((m) => m.name).sort((a, b) => b.length - a.length).map(escapeRe);
+    const mentionRe = new RegExp(`(^|[\\s(\\[])@(${names.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+    let last = 0;
+    for (const match of text.matchAll(mentionRe)) {
+      const at = match.index + match[1].length;
+      addEmoticons(parent, text.slice(last, at));
+      const link = document.createElement("a");
+      link.className = "mention";
+      link.href = byName.get(match[2].toLowerCase());
+      link.textContent = "@" + match[2];
+      parent.append(link);
+      last = at + 1 + match[2].length;
+    }
+    addEmoticons(parent, text.slice(last));
   }
 
   function youtubePlayer(id, rest) {
@@ -62,11 +82,11 @@
 
   // Message text with links, emoticons and YouTube players. Built from DOM
   // nodes, never innerHTML, so nobody can inject markup into the chat.
-  function addContent(parent, text) {
+  function addContent(parent, text, mentions) {
     let last = 0;
     const players = [];
     for (const match of text.matchAll(urlRe)) {
-      addText(parent, text.slice(last, match.index));
+      addText(parent, text.slice(last, match.index), mentions);
       const url = match[0];
       const link = document.createElement("a");
       link.href = url;
@@ -78,7 +98,7 @@
       if (video) players.push(youtubePlayer(video[1], video[2]));
       last = match.index + url.length;
     }
-    addText(parent, text.slice(last));
+    addText(parent, text.slice(last), mentions);
     parent.append(...players);
   }
 
@@ -91,17 +111,26 @@
     avatar.alt = "";
     avatar.src = message.avatar || box.dataset.avatarPlaceholder;
     avatar.onerror = () => { avatar.onerror = null; avatar.src = box.dataset.avatarPlaceholder; };
+    // The avatar opens the member's profile.
+    let face = avatar;
+    if (message.profile) {
+      face = document.createElement("a");
+      face.className = "chat-avatar";
+      face.href = message.profile;
+      face.title = message.username;
+      face.append(avatar);
+    }
     const bubble = document.createElement("div");
     bubble.className = "chat-bubble";
     const name = document.createElement("strong");
     name.className = "chat-name";
     name.textContent = message.username;
     bubble.append(name, ": ");
-    addContent(bubble, message.content);
+    addContent(bubble, message.content, message.mentions);
     const stamp = document.createElement("span");
     stamp.className = "chat-time";
     stamp.textContent = time.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    item.append(avatar, bubble, stamp);
+    item.append(face, bubble, stamp);
     if (canModerate) {
       const del = document.createElement("button");
       del.className = "link chat-delete";

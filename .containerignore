@@ -1,9 +1,13 @@
 .git
 .venv
 .env
+data
 media
 staticfiles
 ipb-dump
 ipb-uploads
 db.sqlite3
 __pycache__
+data
+backups
+setup.key

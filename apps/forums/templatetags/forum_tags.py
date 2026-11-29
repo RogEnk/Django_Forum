@@ -128,6 +128,23 @@ def auto_images(html):
     return "".join(part if part[:2].lower() == "<a" else _TEXT_RE.sub(text, part) for part in parts)
 
 
+# A link to a member's profile whose text starts with @: a mention made with the
+# editor (/members/12-name/) or one imported from IPB (/profile/12-name/).
+_MENTION_LINK_RE = re.compile(
+    r'<a href="([^"]*/(?:members|profile)/\d+(?:-[^"/]*)?/?)"([^>]*)>(?=@)', re.IGNORECASE
+)
+
+
+def mark_mentions(html):
+    """Give @mention links class="mention" so they stand out."""
+    def mark(match):
+        if "class=" in match.group(2):
+            return match.group(0)
+        return f'<a href="{match.group(1)}" class="mention"{match.group(2)}>'
+
+    return _MENTION_LINK_RE.sub(mark, html)
+
+
 @register.filter
 def clean_signature(value):
     """Like clean_html, and image addresses show as pictures, as they did on IPB."""
@@ -138,7 +155,7 @@ def clean_signature(value):
 def clean_html(value):
     """Render stored post HTML safely, stripping scripts and unsafe attributes."""
     html = _IFRAME_TAG_RE.sub(_use_embed_src, value or "")
-    return mark_safe(lite_embeds(sanitize(html)))
+    return mark_safe(mark_mentions(lite_embeds(sanitize(html))))
 
 
 _COLOR_RE = __import__("re").compile(r"color\s*:\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})")

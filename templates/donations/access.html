@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Donation administration access{% endblock %}
+{% block content %}
+<h1>Donation administration access</h1>
+<p>Verify with a passkey to access donation administration.</p>
+{% if verified %}
+<p>Your passkey is verified for a short time.</p>
+{% include "donations/_admin_nav.html" %}
+{% endif %}
+{% if has_passkeys %}<button class="button" type="button" id="passkey-verify">Verify passkey</button>{% endif %}
+<form id="passkey-register" data-options="{% url 'donations:registration_options' %}" data-finish="{% url 'donations:registration_finish' %}">
+  {% csrf_token %}
+  <p><label for="enrollment-code">One-time enrollment code (not needed after passkey verification)</label></p>
+  <input id="enrollment-code" type="password" autocomplete="off">
+  <button class="button" type="submit">Register passkey</button>
+</form>
+<div id="passkey-status" role="status" aria-live="polite"></div>
+<span id="passkey-urls" data-options="{% url 'donations:authentication_options' %}" data-finish="{% url 'donations:authentication_finish' %}"></span>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/donation-passkeys.js' %}" defer></script>{% endblock %}

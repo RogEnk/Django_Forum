@@ -40,10 +40,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Everything except private/.
+          # Exclude private notes and local agent customizations from the public mirror.
           export GIT_INDEX_FILE="$RUNNER_TEMP/public-index"
           git read-tree HEAD
-          git rm -r -q --cached --ignore-unmatch private
+          git rm -r -q --cached --ignore-unmatch private .claude .github/agents .github/skills
           echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
           # Safety check: no blocked word in anything that would be published.
           if [ -s private/mirror-blocklist.txt ]; then

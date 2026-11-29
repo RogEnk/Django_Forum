@@ -22,7 +22,184 @@ the [end of this page](#settings-in-env).
 - [Downloads](#downloads)
 - [Optional sections](#optional-sections)
 - [Download delivery](#download-delivery)
+- [Donation administration](#donation-administration)
+- [Preparing for live PayPal donations](#preparing-for-live-paypal-donations)
 - [Settings in .env](#settings-in-env)
+
+## Donation administration
+
+The donation feature is under development. Do not use it to accept payments
+until checkout, PayPal verification and reconciliation have been completed
+and tested.
+
+The donation settings panel is separate from ordinary site administration.
+Only named active staff accounts authorized by a trusted server operator can
+open it, and changing settings requires a recent passkey verification. Staff
+or superuser status alone does not grant access. Server operators and
+unrestricted application administrators can ultimately control the system;
+this protection does not secure the PayPal account or the rest of the admin.
+After verification, **Annual targets** lets an authorized administrator add
+a USD target for each year or update its amount. Progress excludes payments
+whose net USD value or any adjustment is unknown.
+
+To authorize an account, the server operator runs
+`python manage.py donation_enroll USERNAME` in the application environment
+and gives its one-time code to that person through a secure channel. It
+expires after 15 minutes. Do not save it in tickets or logs. The person signs
+in, opens **Donation settings** in the admin header, enters the code and
+registers a passkey. Verify the passkey before opening the settings panel.
+Use HTTPS, except for local development at `http://localhost`.
+The code is consumed when registration starts; if the device prompt is
+cancelled or registration fails, request a new code from the operator.
+
+On Windows, follow the Windows Hello prompt; on a Mac, use Touch ID or the
+device password; on iPhone or iPad, use Face ID, Touch ID or the device
+passcode; on Android, use the device screen lock. A compatible security key
+may also be used. Follow the browser and device prompts, and use only a
+trusted device. After verification, an administrator can register an
+additional passkey without another enrollment code.
+
+If all passkeys are lost or compromised, ask the server operator to run
+`python manage.py donation_enroll USERNAME --revoke-passkeys` and securely
+deliver the new enrollment code. This revokes all existing donation
+passkeys for that account and invalidates its prior donation-panel sessions.
+It does not revoke the site's normal login sessions or PayPal access.
+To remove donation administration access entirely, the operator runs
+`python manage.py donation_revoke USERNAME`; this also removes the account's
+donation passkeys and invalidates prior donation-panel sessions. Enrollment,
+revocation, successful passkey verification and settings or target changes
+are logged at INFO without the codes or secrets. Ensure INFO logging is
+enabled, and protect and retain logs according to the site's policy.
+
+The PayPal client secret is encrypted at rest using a separate server key.
+Before saving it, the server operator must create a protected `data/secrets`
+directory and run `python manage.py donation_create_key` once in the
+application environment. For container deployments, the directory is
+mounted into the web container. Production uses a host directory; create it
+with restrictive permissions first. Local Podman uses the `donation_secrets`
+named volume because a Windows bind mount may not enforce Linux file
+permissions. Back up `data/secrets/donations.key` securely **separately**
+from database backups and restore it to the same location with owner-only
+permissions. Losing the key makes the stored secret unrecoverable; replacing
+it does not decrypt existing secrets. Never commit the key or include it in
+container images. Restrict key, database and server access to trusted
+operators.
+
+For the local Podman volume, `podman cp WEB_CONTAINER:/app/data/secrets/donations.key
+SECURE_BACKUP_PATH` copies the key out; substitute the web container name
+and a protected backup location. To recover, stop application writes and
+copy the matching original key back into the same path in the web container,
+then set its permissions to `600` inside the container before restarting.
+Never replace a key with a newly generated one to recover old ciphertext.
+
+Enabled donation administrators can use **Donation admin** in the site
+header to verify their passkey. The administration buttons link to settings,
+annual targets, and subscriptions; each page still requires recent verification.
+If verification expires, the panel returns to the passkey page. Unsaved changes
+must be re-entered after verification.
+
+The settings panel can test whether saved sandbox credentials authenticate
+with PayPal. This test does not check checkout, subscriptions or webhook
+delivery, and it cannot be used with live credentials.
+
+### Preparing for live PayPal donations
+
+**Live donations are not implemented.** The mode selector is not a live
+checkout switch: the PayPal client, approval links, checkout, webhook
+verification and community progress are currently sandbox-only. Do not enter
+live credentials into this version, switch modes to attempt a launch, or
+remove its safeguards. Existing sandbox order history also prevents changing
+the configured PayPal account or mode through the settings form.
+
+Before any live launch, developers must implement and independently review
+environment-aware processing, including live checkout and subscription flows,
+webhook verification and reconciliation. Design a safe transition that keeps
+sandbox transactions, subscriptions, credentials, webhook events, badges and
+progress separate from live data, without deleting or rewriting financial
+history or abandoning existing subscriptions. The community-facing target
+display must use only verified live net proceeds; the present staff preview
+uses sandbox data. A later release must provide its own tested activation and
+rollback procedure. These notes are a readiness checklist, not instructions
+for bypassing the present restrictions.
+
+In preparation, the account owner should:
+
+1. Verify the PayPal business account and its eligibility for the intended
+   donation and subscription use, USD receiving, and applicable terms. Enable
+   strong account authentication and restrict administrative access.
+2. Review [PayPal's production guide](https://developer.paypal.com/api/rest/production/)
+   and [webhook guide](https://developer.paypal.com/api/webhooks/overview/).
+   Live credentials, webhook registrations and subscription plans are
+   separate from sandbox ones. Never put secrets, enrollment codes or key
+   backups in the repository, support messages or logs.
+3. Finish sandbox tests for subsequent monthly payments, full refunds,
+   reversals and disputes, in addition to the already tested flows. Confirm
+   replay and reconciliation, actual fees and net accounting, and failure
+   handling. A simulated webhook alone does not demonstrate a real recurring
+   sandbox transaction.
+4. After a live-capable release is implemented and approved, configure its
+   live REST app, credentials, HTTPS webhook and any required monthly plan
+   using that release's documented procedure. Verify PayPal event delivery,
+   the forum ledger and net totals, then perform a small authorized real
+   payment and any agreed refund test. Real payments and fees are involved.
+5. Before opening the feature to the community, agree on monitoring,
+   reconciliation, refund and dispute handling, privacy, access, backups
+   and an incident response. Disabling new checkout must not silently cancel
+   subscriptions or prevent reconciliation of existing payments.
+
+### Sandbox checkout and subscriptions
+
+This is **sandbox-only** and is not ready for live payments. A named donation
+administrator can enter the sandbox REST client ID and secret, webhook ID,
+and optionally a monthly plan ID. The secret is write-only. Test the
+connection, then enable **Sandbox checkout**; it is off by default. Create
+an annual USD target in **Annual targets**. Sandbox transactions and
+supporter badges are clearly labelled; do not treat them as real donations.
+While sandbox checkout is enabled, active staff can preview all annual targets
+on the sandbox donation page and the current year's target in the forum index
+sidebar. These previews are hidden from other visitors and count only sandbox
+payments; live donations and a community-facing progress display are not yet
+available. If financial review is required, progress is withheld.
+Enter only each ID itself, without a label. The webhook registration ID is
+different from the event IDs shown in PayPal's webhook event log.
+
+In the PayPal developer sandbox, create a webhook pointing to the site's
+public HTTPS donation webhook URL: `/donations/webhook/` at the site root,
+or `/forums/donations/webhook/` when the forum uses the `forums` prefix.
+Subscribe to order approval, capture completed/refunded/reversed,
+subscription lifecycle, sale completed/refunded/reversed and dispute
+events. Local webhook testing requires an HTTPS tunnel to the local web
+server. Configure the site's allowed hosts and proxy securely for that
+public hostname; never expose the administrative panel without HTTPS.
+
+Webhook failure logs distinguish OAuth from the verification API and may include
+allowlisted PayPal error codes and top-level field names. They do not include
+credentials, signatures, or raw event or error bodies.
+On the production container host, run `./scripts/webhook-status.sh` to see
+unresolved financial reviews and matching failure logs from the current web
+container in the last 24 hours. Logs may be lost when the container is replaced,
+and not every rejected request produces a failure log. PayPal delivery status
+must still be checked in the PayPal Developer webhook events dashboard.
+
+For monthly donations, create an active PayPal sandbox plan with one
+indefinite regular monthly USD cycle, fixed pricing, no trial, no setup fee
+and no additional tax. Enter its plan ID and optional comma-separated
+suggested amounts. Donors may enter a different amount; PayPal must accept
+the subscription-level price override. The review page shows the exact
+monthly sandbox charge before approval. Fee coverage is optional, defaults
+off and is an estimate, not a guarantee of net proceeds.
+
+The passkey-protected **Subscriptions** page can reconcile a known
+subscription's PayPal history in inclusive ranges of up to 31 days. Use a
+smaller range if PayPal reports additional pages. Completed payments count
+only when PayPal provides a verified USD net. Capture refunds count only
+when PayPal identifies the original capture and reports the USD account debit;
+unknown refunds and disputes are excluded. Unprocessed financial
+webhooks temporarily hide progress and badges and appear under **Annual
+targets**; a successful PayPal retry clears the event warning. Unsupported
+events require developer investigation rather than assuming success.
+Members opt in to the sandbox supporter badge in **Edit profile**; anonymous
+donations are not linked to an account.
 
 ## Member groups and permissions
 
@@ -81,7 +258,29 @@ itself.
 choose each one's picture by its Noto Emoji code point (the files are in
 `apps/chat/emoticons/noto/`). *Is laugh* marks the kinds that count towards
 the message of the day. Switching a kind off hides it from the picker but
-keeps past reactions.
+keeps past reactions. *Value* is what the kind adds to the post author's
+reputation: positive (+1), neutral (0) or negative (-1).
+
+**Forums > Forums** has two reputation switches per forum, also editable
+straight from the list. *Allow negative reactions* offers negative kinds such
+as Dislike there (they're hidden everywhere else). *Reputation counts only
+here* gives the forum its own reputation bar, built only from reactions in it;
+when it's off, reactions there count towards members' site-wide reputation.
+
+**Accounts > Rank themes.** Sets of ranks members earn by post count:
+Military, Peasant to Monarch, Aviation Career, Ages of Life, Corporate Ladder and
+Gamer. Tick *In use* on the one the site should show. Open a theme to edit its
+ranks: title (gender neutral), optional female and male titles used for
+members who set their gender, posts needed, and an icon, which is a military insignia, a Noto
+Emoji code point (as for reactions) or your own upload. Add a theme of your own
+the same way. To give one member a rank regardless of posts, pick it under
+*Rank* on their account (from any theme); leave it empty to go back to ranking
+by posts.
+
+**Accounts > Reputation levels.** The steps on the reputation bar. Positive
+points are the green levels, negative points the red ones (for example -15).
+The highest level shows the gold crown and the lowest the blood-red bar. The
+bar has one segment per level on the longer side, less the top one.
 
 **Forums > Topic subscriptions** lists who follows what, and how often they're
 emailed.
@@ -175,7 +374,10 @@ Step by step: [Keeping files behind the download permission](DEPLOY.md#keeping-f
 ## Settings in .env
 
 Server-wide settings are read from `.env` next to `compose.prod.yaml` (see
-`.env.prod.example`). After changing it, run `./scripts/update.sh`.
+`.env.prod.example`). After changing it, run `./scripts/update.sh`. If the
+forum was set up with the [setup wizard](DEPLOY.md#setting-up-in-the-browser),
+the values it chose are in `data/config/settings.env`; anything in `.env` wins
+over them.
 
 | Setting | What it does |
 | --- | --- |

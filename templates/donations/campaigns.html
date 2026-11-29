@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Annual donation targets{% endblock %}
+{% block content %}
+<h1>Annual donation targets</h1>
+{% include "donations/_admin_nav.html" %}
+<p>Progress includes verified USD net proceeds and known adjustments only. Payments with an unknown net adjustment are excluded.</p>
+{% if unassigned_count %}<p>{{ unassigned_count }} payment(s) have no target for their payment year and are not included. Add the missing annual target to assign them.</p>{% endif %}
+{% if webhook_issues %}<p>Progress is withheld while these PayPal events need financial review:</p>
+<ul>{% for issue in webhook_issues %}<li>{{ issue.event_type }} ({{ issue.event_id }})</li>{% endfor %}</ul>{% endif %}
+{% if campaigns %}
+<ul>
+  {% for item in campaigns %}
+  <li>{{ item.year }}: {% with net=item.net_usd %}{% if net is not None %}${{ net }} of ${{ item.target_usd }}{% else %}unavailable pending financial review{% endif %}{% endwith %} <a href="{% url 'donations:campaign_edit' item.pk %}">Edit</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+<h2>{% if campaign %}Edit {{ campaign.year }}{% else %}Add target{% endif %}</h2>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button class="button primary" type="submit">Save target</button>
+  {% if campaign %}<a href="{% url 'donations:campaigns' %}">Cancel</a>{% endif %}
+</form>
+{% endblock %}

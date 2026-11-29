@@ -203,6 +203,14 @@ def banner():
     return jpeg(img, "demo-banner.jpg")
 
 
+ABOUT_ME = {
+    "Kestrel": "Founded Skyline Flyers back when we all fitted in one hangar. I mostly fly vintage "
+               "taildraggers and keep the servers running.",
+    "Nightjar": "Night flying enthusiast and group-flight lead. Ask me about navigation without GPS.",
+    "Bluebird": "Weekend pilot, slowly working through every airfield in the UK. Coffee first, then checklists.",
+}
+
+
 class Command(BaseCommand):
     help = "Fill an empty forum with made-up sample content (for trying it out and for screenshots)."
 
@@ -260,6 +268,7 @@ class Command(BaseCommand):
                 birthday_day=self.now.day if name in ("Bluebird", "Corsair") else rng.randint(1, 28),
                 birthday_month=self.now.month if name in ("Bluebird", "Corsair", "Skylark") else rng.randint(1, 12),
                 signature=P(f"<em>{title}, Skyline Flyers</em>") if i < 4 else "",
+                about_me=P(ABOUT_ME[name]) if name in ABOUT_ME else "",
             )
             user.set_password(password)
             user.avatar.save(f"{name.lower()}.png", avatar(name, colour), save=False)

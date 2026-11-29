@@ -10,8 +10,9 @@ class ForumPermissionInline(admin.TabularInline):
 
 @admin.register(Forum)
 class ForumAdmin(admin.ModelAdmin):
-    list_display = ("name", "parent", "is_category", "sort_order", "topic_count", "post_count")
-    list_editable = ("sort_order",)
+    list_display = ("name", "parent", "is_category", "sort_order", "allow_negative_reactions",
+                    "separate_reputation", "topic_count", "post_count")
+    list_editable = ("sort_order", "allow_negative_reactions", "separate_reputation")
     list_filter = ("is_category",)
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ForumPermissionInline]
@@ -44,8 +45,8 @@ class AttachmentAdmin(admin.ModelAdmin):
 
 @admin.register(Reaction)
 class ReactionAdmin(admin.ModelAdmin):
-    list_display = ("name", "picture", "emoji", "position", "is_active", "is_laugh")
-    list_editable = ("position", "is_active", "is_laugh")
+    list_display = ("name", "picture", "emoji", "value", "position", "is_active", "is_laugh")
+    list_editable = ("value", "position", "is_active", "is_laugh")
     readonly_fields = ("ipb_id",)
 
     @admin.display(description="Picture")

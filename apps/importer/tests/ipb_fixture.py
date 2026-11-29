@@ -15,6 +15,8 @@ CREATE TABLE ibf_core_members (member_id INTEGER, name TEXT, email TEXT, members
     member_group_id INTEGER, mgroup_others TEXT, member_title TEXT, signature TEXT,
     pp_main_photo TEXT, member_posts INTEGER, temp_ban INTEGER, bday_day INTEGER, bday_month INTEGER,
     bday_year INTEGER);
+CREATE TABLE ibf_core_pfields_data (pf_id INTEGER, pf_type TEXT);
+CREATE TABLE ibf_core_pfields_content (member_id INTEGER, field_1 TEXT, field_2 TEXT);
 CREATE TABLE ibf_forums_forums (id INTEGER, parent_id INTEGER, position INTEGER, name_seo TEXT, icon TEXT);
 CREATE TABLE ibf_core_permission_index (app TEXT, perm_type TEXT, perm_type_id INTEGER,
     perm_view TEXT, perm_2 TEXT, perm_3 TEXT, perm_4 TEXT, perm_5 TEXT, perm_6 TEXT);
@@ -96,6 +98,7 @@ def build(bcrypt_hash):
         "gallery_category_1": "Screenshots", "gallery_category_2": "Staff pics",
         "downloads_category_1": "Mods", "downloads_category_1_desc": "<p>Game mods</p>",
         "downloads_category_2": "Staff tools",
+        "core_pfield_1": "Location", "core_pfield_2": "About Me",
     }.items():
         insert(db, "core_sys_lang_words", lang_id=1, word_key=key, word_default=text, word_custom="")
     # A second language's words must be ignored.
@@ -118,6 +121,11 @@ def build(bcrypt_hash):
                member_posts=2, temp_ban=-1 if member_id == 3 else 0,
                bday_day=14 if member_id == 2 else 0, bday_month=7 if member_id == 2 else 0,
                bday_year=1970 if member_id == 2 else 0)
+
+    insert(db, "core_pfields_data", pf_id=1, pf_type="Text")
+    insert(db, "core_pfields_data", pf_id=2, pf_type="Editor")
+    insert(db, "core_pfields_content", member_id=2, field_1="Leeds", field_2="<p>I fly Spitfires.</p>")
+    insert(db, "core_pfields_content", member_id=3, field_1="", field_2=None)
 
     insert(db, "forums_forums", id=1, parent_id=-1, position=1, name_seo="general")
     insert(db, "forums_forums", id=2, parent_id=1, position=1, name_seo="chit-chat", icon="monthly_2021_03/chat-icon.png")

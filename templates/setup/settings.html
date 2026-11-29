@@ -1,0 +1,66 @@
+{% extends "setup/base.html" %}
+{% block title %}Server settings{% endblock %}
+{% block content %}
+<h1>Server settings</h1>
+<p class="muted">These are saved to the forum's settings file, together with a new secret key. Everything else, such as the
+  forum's name, can be changed later in the admin. Settings marked "set by the server" come from the server itself
+  and are only tested here.</p>
+
+{% if results %}<div class="card">
+  <h2>Connection tests</h2>
+  {% for name, ok, message in results %}
+  <div class="result {{ ok|yesno:'ok,bad' }}"><strong>{{ name }}:</strong> {{ message }}</div>
+  {% endfor %}
+  <p class="muted">Fix what failed and try again. Leave Redis or the mail server empty to skip them for now.</p>
+</div>{% endif %}
+
+<form method="post">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="card">
+    <h2>Site</h2>
+    {% if "ALLOWED_HOSTS" in form.locked and "CSRF_TRUSTED_ORIGINS" in form.locked %}
+      <div class="locked">Site address: set by the server.</div>
+    {% else %}<div class="field">{{ form.site_addresses.as_field_group }}</div>{% endif %}
+    {% if "URL_PREFIX" in form.locked %}
+      <div class="locked">Forum path: set by the server ({% if form.initial.url_prefix %}/{{ form.initial.url_prefix }}/{% else %}site root{% endif %}).</div>
+    {% else %}<div class="field">{{ form.url_prefix.as_field_group }}</div>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Database (PostgreSQL)</h2>
+    {% if "DATABASE_URL" in form.locked %}
+      <div class="locked">Set by the server{% if in_container %} (the database container){% endif %}. It's tested when you continue.</div>
+    {% else %}
+      <div class="row"><div class="field">{{ form.db_host.as_field_group }}</div><div class="field">{{ form.db_port.as_field_group }}</div></div>
+      <div class="field">{{ form.db_name.as_field_group }}</div>
+      <div class="field">{{ form.db_user.as_field_group }}</div>
+      <div class="field">{{ form.db_password.as_field_group }}</div>
+      <p class="muted">The database and its user must exist already. Hosting panels have a page for creating them.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Redis</h2>
+    {% if "REDIS_URL" in form.locked %}
+      <div class="locked">Set by the server. It's tested when you continue.</div>
+    {% else %}<div class="field">{{ form.redis_url.as_field_group }}</div>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Outgoing mail</h2>
+    {% if "EMAIL_URL" in form.locked %}
+      <div class="locked">Set by the server. It's tested when you continue.</div>
+    {% else %}
+      <div class="row"><div class="field">{{ form.mail_host.as_field_group }}</div><div class="field">{{ form.mail_port.as_field_group }}</div></div>
+      <div class="field">{{ form.mail_security.as_field_group }}</div>
+      <div class="field">{{ form.mail_user.as_field_group }}</div>
+      <div class="field">{{ form.mail_password.as_field_group }}</div>
+      <p class="muted">Usually a mailbox such as noreply@example.com. The server name must match its certificate.</p>
+    {% endif %}
+  </div>
+
+  <button type="submit">Test and save</button>
+  <p class="muted" style="margin-top:12px">If every test passes, the settings are saved and the forum restarts by itself.</p>
+</form>
+{% endblock %}

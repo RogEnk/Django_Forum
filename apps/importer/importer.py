@@ -87,7 +87,8 @@ class Importer:
         if self._words is None:
             where = (
                 "word_key LIKE 'core_group_%' OR word_key LIKE 'forums_forum_%' "
-                "OR word_key LIKE 'gallery_category_%' OR word_key LIKE 'downloads_category_%'"
+                "OR word_key LIKE 'gallery_category_%' OR word_key LIKE 'downloads_category_%' "
+                "OR word_key LIKE 'core_pfield_%'"
             )
             lang_id = None
             if self.src.has_table("core_sys_lang"):
@@ -177,6 +178,30 @@ class Importer:
         )
         self.done("groups", len(objs))
 
+    def about_me(self):
+        """Each member's IPB "About Me" profile field, as {member_id: html}.
+
+        IPB 4 keeps it as a custom profile field: its name in the language
+        table (core_pfield_<id>), the text in core_pfields_content.field_<id>.
+        """
+        if not (self.src.has_table("core_pfields_data") and self.src.has_table("core_pfields_content")):
+            return {}
+        names = self.words()
+        field_ids = [
+            int(key.rsplit("_", 1)[1]) for key, text in names.items()
+            if re.fullmatch(r"core_pfield_\d+", key) and text.strip().lower() in ("about me", "about")
+        ]
+        existing = {r["pf_id"] for r in self.src.query("SELECT pf_id FROM {t:core_pfields_data}")}
+        field_ids = [f for f in sorted(field_ids) if f in existing]
+        if not field_ids:
+            return {}
+        column = f"field_{field_ids[0]}"
+        rows = self.src.query(
+            f"SELECT member_id, {column} AS about FROM {{t:core_pfields_content}} "
+            f"WHERE {column} IS NOT NULL AND {column} <> ''"
+        )
+        return {r["member_id"]: rewrite_html(r["about"] or "", self.old_urls) for r in rows}
+
     def import_members(self):
         groups = dict(MemberGroup.objects.filter(ipb_id__isnull=False).values_list("ipb_id", "pk"))
         admin_groups = set(
@@ -185,6 +210,7 @@ class Importer:
         # Link accounts created by hand before the import (such as the admin
         # account) to the IPB member with the same name, instead of clashing.
         existing = {u.username.lower(): u for u in User.objects.filter(ipb_id__isnull=True)}
+        about = self.about_me()
         secondary = []
         total = 0
         for rows in self.src.batches("core_members", "member_id", batch_size=self.batch_size):
@@ -209,6 +235,7 @@ class Importer:
                         primary_group_id=groups.get(row["member_group_id"]),
                         title=(row.get("member_title") or "")[:255],
                         signature=rewrite_html(row.get("signature") or "", self.old_urls),
+                        about_me=about.get(row["member_id"], ""),
                         avatar=f"ipb/{photo}" if photo and not photo.startswith("http") else "",
                         post_count=row.get("member_posts") or 0,
                         is_active=not row.get("temp_ban"),
@@ -223,7 +250,7 @@ class Importer:
             self.upsert(
                 User, objs, ["ipb_id"],
                 ["username", "email", "date_joined", "last_activity", "primary_group",
-                 "title", "signature", "avatar", "post_count", "is_active",
+                 "title", "signature", "about_me", "avatar", "post_count", "is_active",
                  "birthday_day", "birthday_month", "birthday_year"],
             )
             total += len(objs)
@@ -424,12 +451,13 @@ class Importer:
             paths.add(name)
         for name in Emoticon.objects.filter(ipb_id__isnull=False).values_list("image", flat=True):
             paths.add(name)
-        # Images and emoticons embedded in post, PM, signature and page HTML.
+        # Images and emoticons embedded in post, PM, signature, About me and page HTML.
         media_re = re.compile(re.escape(media_prefix()) + r'([^"\'\s<>?#]+)')
         sources = [
             Post.objects.values_list("content", flat=True),
             Message.objects.values_list("content", flat=True),
             User.objects.exclude(signature="").values_list("signature", flat=True),
+            User.objects.exclude(about_me="").values_list("about_me", flat=True),
         ]
         if "pages" in self.addon_files:
             sources.append(Page.objects.values_list("content", flat=True))
@@ -910,6 +938,7 @@ class Importer:
         users = self.user_map()
         post_ids = set(Post.objects.values_list("pk", flat=True))
         like = Reaction.objects.filter(name__iexact="like").first() or Reaction.objects.first()
+        dislike = Reaction.objects.filter(value__lt=0).order_by("position").first()
         added = 0
         where = "app = 'forums' AND type = 'pid'"
         for rows in self.src.batches("core_reputation_index", "id", where=where, batch_size=self.batch_size):
@@ -922,6 +951,8 @@ class Importer:
                     reaction = kinds.get(row["reaction"])
                 elif (row.get("rep_rating") or 0) > 0:
                     reaction = like  # IPB before 4.2: plain +1 reputation
+                elif (row.get("rep_rating") or 0) < 0:
+                    reaction = dislike  # ... or -1
                 else:
                     reaction = None
                 if reaction is None:
@@ -968,6 +999,9 @@ class Importer:
             reaction.ipb_id = ipb_id
             reaction.position = row.get("reaction_position") or ipb_id
             reaction.is_active = bool(row.get("reaction_enabled", 1))
+            value = row.get("reaction_value")
+            if value is not None:  # IPB's reputation value: +1, 0 or -1
+                reaction.value = max(-1, min(1, int(value)))
             reaction.save()
             kinds[ipb_id] = reaction
         self.done("reaction kinds", len(kinds))

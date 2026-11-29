@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Sandbox donations{% endblock %}
+{% block content %}
+<h1>Sandbox donations</h1>
+<p>This is a PayPal sandbox test. No live donations are accepted.</p>
+{% if preview %}
+<section class="box">
+  <h2 class="box-title">Annual targets &mdash; sandbox staff preview</h2>
+  <div class="padded">
+    <p>Test money only; not real donations. Progress is net of PayPal fees and known adjustments.</p>
+    {% for campaign in campaigns %}
+      {% include "donations/_progress.html" %}
+    {% empty %}
+      <p>No annual targets have been configured.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if enabled %}
+<p>Charges are in USD. PayPal determines any currency conversion. Fee coverage, if selected, is an estimate and does not guarantee net proceeds.</p>
+{% if monthly_presets %}<p>Suggested monthly amounts (USD): {{ monthly_presets|join:", " }}. You may enter another amount.</p>
+<datalist id="monthly-presets">{% for amount in monthly_presets %}<option value="{{ amount }}">{% endfor %}</datalist>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button class="button primary" type="submit">Review sandbox donation</button>
+</form>
+{% else %}<p>Sandbox checkout is not available.</p>{% endif %}
+{% endblock %}

@@ -12,6 +12,8 @@ import sys
 from django.conf import settings
 from django.utils import timezone
 
+from apps.pages import site_settings
+
 from .models import Addon, ImportRun
 
 # Started processes, kept so they can be reaped once they finish.
@@ -59,9 +61,12 @@ def check_ipb_database():
     except Exception as exc:  # noqa: BLE001
         raise CannotStart(f"Couldn't reach the IPB database ({exc}). {START_DB_HINT}") from exc
     try:
-        prefix = os.environ.get("IPB_PREFIX", "")
+        prefix = site_settings.get().IPB_PREFIX
         if not Source(connection, prefix=prefix).has_table("core_members"):
-            raise CannotStart(f"The IPB database has no {prefix}core_members table. Is IPB_PREFIX right in .env?")
+            raise CannotStart(
+                f"The IPB database has no {prefix}core_members table. "
+                "Is the IPB table prefix right (Site settings, or IPB_PREFIX in .env)?"
+            )
     finally:
         connection.close()
 
@@ -89,10 +94,10 @@ def start(addons, user=None):
             command += ["--uploads", settings.IPB_UPLOADS_DIR]
         if settings.IPB_DOWNLOADS_DIR:
             command += ["--downloads", settings.IPB_DOWNLOADS_DIR]
-    prefix = os.environ.get("IPB_PREFIX", "")
-    if prefix:
-        command += ["--prefix", prefix]
-    for url in os.environ.get("OLD_URLS", "").split():
+    site = site_settings.get()
+    if site.IPB_PREFIX:
+        command += ["--prefix", site.IPB_PREFIX]
+    for url in site.OLD_URLS:
         command += ["--old-url", url]
 
     with open(run.log_path, "w", encoding="utf-8") as log:

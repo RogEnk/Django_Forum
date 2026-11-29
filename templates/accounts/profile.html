@@ -3,9 +3,14 @@
 {% block title %}{{ member.username }}{% endblock %}
 {% block content %}
 <section class="profile-head">
-  {% avatar member "avatar large" %}
+  <div class="profile-pic">
+    {% avatar member "avatar large" %}
+    {% include "accounts/_reputation.html" %}
+  </div>
   <div>
     <h1>{{ member.username }}</h1>
+    {% if sandbox_supporter %}<p><span class="badge">Sandbox supporter</span></p>{% endif %}
+    {% include "accounts/_rank.html" %}
     {% if member.title %}<p>{{ member.title }}</p>{% endif %}
     <p class="muted">
       {% if member.primary_group %}{{ member.primary_group.name }} · {% endif %}
@@ -13,9 +18,13 @@
       {% if member.last_activity %} · Last seen {{ member.last_activity|timesince }} ago{% endif %}
     </p>
     {% if user.is_authenticated and user != member and user.can_use_messages and member.can_use_messages %}<p><a class="button" href="{% url 'messaging:new' %}?to={{ member.pk }}">Send a message</a></p>{% endif %}
-    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a> · <a href="{% url 'forums:followed' %}">Followed topics</a></p>{% endif %}
+    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a> · <a href="{% url 'accounts:passkeys' %}">Passkeys</a> · <a href="{% url 'forums:followed' %}">Followed topics</a></p>{% endif %}
   </div>
 </section>
+{% if member.about_me %}<section class="box about-me" id="about">
+  <h2 class="box-title">About me</h2>
+  <div class="post-body padded">{{ member.about_me|clean_html }}</div>
+</section>{% endif %}
 {% if member.signature %}<div class="signature">{{ member.signature|clean_signature }}</div>{% endif %}
 <h2>Recent posts</h2>
 {% for post in page %}

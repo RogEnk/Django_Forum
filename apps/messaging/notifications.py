@@ -16,7 +16,6 @@ from datetime import timedelta
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.db.models import F, Q
@@ -26,6 +25,7 @@ from django.utils import timezone
 
 from apps.forums import subscriptions
 from apps.forums.consumers import user_group
+from apps.pages import site_settings
 
 from .models import Message, Participant
 
@@ -70,7 +70,7 @@ def _links(user):
     unsubscribe_url = subscriptions.absolute(reverse("messaging:unsubscribe", args=[unsubscribe_token(user)]))
     return {
         "user": user,
-        "SITE_NAME": settings.SITE_NAME,
+        "SITE_NAME": site_settings.get().SITE_NAME,
         "manage_url": subscriptions.absolute(reverse("messaging:inbox")),
         "unsubscribe_url": unsubscribe_url,
     }
@@ -162,7 +162,7 @@ def notify_message(message):
     )
     notification = as_notification(message)
     now = timezone.now()
-    sending = settings.TOPIC_EMAILS in ("all", "staff")
+    sending = subscriptions.sending_emails()
     emails, emailed = [], []
     for participant in recipients:
         user = participant.user
@@ -208,7 +208,7 @@ def send_digests(frequency, now=None, report=log.info):
     if not users:
         report(f"{frequency} message digests: none due")
         return 0
-    sending = settings.TOPIC_EMAILS in ("all", "staff")
+    sending = subscriptions.sending_emails()
     emails = 0
     for user in users:
         items = _digest_items(user, now) if sending and can_receive(user) else []

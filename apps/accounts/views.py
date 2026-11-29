@@ -3,18 +3,23 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from apps.forums import permissions
+from apps.donations.supporters import supporter_ids
 
 from apps.forums.services import client_ip
+from apps.pages import site_settings
 
-from . import confirmation
+from . import confirmation, ranks
 from .forms import ProfileForm, RegistrationForm, ResendConfirmationForm
 from .models import MemberGroup, User
 from .themes import COOKIE, THEMES
@@ -29,7 +34,7 @@ def register(request):
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
         user.primary_group = MemberGroup.default_group()
-        user.is_active = not settings.REGISTRATION_EMAIL_CONFIRM
+        user.is_active = not site_settings.get().REGISTRATION_EMAIL_CONFIRM
         if not user.is_active:
             try:
                 with transaction.atomic():
@@ -50,7 +55,7 @@ def register(request):
         messages.success(request, f"Welcome, {user.username}!")
         return redirect("forums:index")
     return render(request, "accounts/register.html", {
-        "form": form, "confirm_email": settings.REGISTRATION_EMAIL_CONFIRM,
+        "form": form, "confirm_email": site_settings.get().REGISTRATION_EMAIL_CONFIRM,
     })
 
 
@@ -94,7 +99,32 @@ def profile(request, pk, slug=None):
         .order_by("-created_at")
     )
     page = Paginator(posts, 20).get_page(request.GET.get("page"))
-    return render(request, "accounts/profile.html", {"member": member, "page": page})
+    ranks.annotate([member])
+    return render(request, "accounts/profile.html", {
+        "member": member, "page": page,
+        "sandbox_supporter": member.pk in supporter_ids([member.pk]) if member.show_supporter_badge else False,
+    })
+
+
+MENTION_LOOKUP_LIMIT = 8
+
+
+@login_required
+def mention_lookup(request):
+    """Member names starting with what was typed after an @ (static/js/mentions.js)."""
+    typed = request.GET.get("q", "").strip()
+    if not typed:
+        return JsonResponse({"members": []})
+    found = (
+        User.objects.filter(is_active=True, username__istartswith=typed)
+        .exclude(pk=request.user.pk)
+        .order_by("username")[:MENTION_LOOKUP_LIMIT]
+    )
+    placeholder = static("img/avatar-placeholder.svg")
+    return JsonResponse({"members": [
+        {"name": u.username, "url": u.get_absolute_url(), "avatar": u.avatar.url if u.avatar else placeholder}
+        for u in found
+    ]})
 
 
 def ipb_profile(request, ipb_id, slug=None):
@@ -128,3 +158,11 @@ def set_theme(request):
         request.user.save(update_fields=["theme"])
     response.set_cookie(COOKIE, key, max_age=365 * 24 * 3600, samesite="Lax", secure=request.is_secure())
     return response
+
+
+class PasswordResetView(auth_views.PasswordResetView):
+    """Django's password reset, sent from the address on the admin's Site settings page."""
+
+    def form_valid(self, form):
+        self.from_email = site_settings.get().DEFAULT_FROM_EMAIL
+        return super().form_valid(form)

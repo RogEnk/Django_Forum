@@ -81,3 +81,35 @@ class ChatModerationTests(TransactionTestCase):
         self.assertTrue(deleted.is_deleted)
         for comm in (sender, moderator):
             await comm.disconnect()
+
+
+class ChatMentionConsumerTests(TransactionTestCase):
+    async def test_mentions_and_profile_are_sent(self):
+        group = await sync_to_async(MemberGroup.objects.create)(name="Members")
+        alice = await sync_to_async(User.objects.create)(username="alice", primary_group=group)
+        bob = await sync_to_async(User.objects.create)(username="Bob Smith")
+        comm = communicator(alice)
+        await comm.connect()
+        await comm.receive_json_from()
+        await comm.send_json_to({"content": "hey @bob smith"})
+        message = (await comm.receive_json_from())["message"]
+        self.assertEqual(message["mentions"], [{"name": "Bob Smith", "url": bob.get_absolute_url()}])
+        self.assertEqual(message["profile"], alice.get_absolute_url())
+        stored = await sync_to_async(ChatMessage.objects.get)()
+        self.assertEqual(stored.mentions[0]["id"], bob.pk)
+        await comm.disconnect()
+
+    async def test_mentioned_member_gets_a_mention(self):
+        from apps.forums.models import Mention
+
+        group = await sync_to_async(MemberGroup.objects.create)(name="Members")
+        alice = await sync_to_async(User.objects.create)(username="alice", primary_group=group)
+        bob = await sync_to_async(User.objects.create)(username="bob")
+        comm = communicator(alice)
+        await comm.connect()
+        await comm.receive_json_from()
+        await comm.send_json_to({"content": "@bob @alice hi"})
+        await comm.receive_json_from()
+        mention = await sync_to_async(Mention.objects.get)()
+        self.assertEqual((mention.user_id, mention.where), (bob.pk, "the chatbox"))
+        await comm.disconnect()

@@ -26,9 +26,12 @@ def build_urlpatterns(prefix):
         path("gallery/", include("apps.gallery.urls")),
         path("files/", include("apps.downloads.urls")),
         path("calendar/", include("apps.events.urls")),
+        path("donations/", include("apps.donations.urls")),
         path("", include("apps.accounts.urls")),
         path("", include("apps.forums.urls")),
     ]
+    if settings.SETUP_STAGE == "admin":
+        site_urls.insert(0, path("setup/", include("apps.setup.urls")))
     if prefix:
         # Production layout: welcome page at the site root, forum under /forums/.
         return [

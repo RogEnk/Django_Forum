@@ -63,8 +63,11 @@ git clone <this repository's URL> ~/forums
 cd ~/forums
 cp .env.prod.example .env
 nano .env      # SECRET_KEY, POSTGRES_PASSWORD, your domain and the email settings
-mkdir -p data/media backups
+mkdir -p data/media data/config backups
 ```
+
+Rather not edit `.env` by hand? Use the [setup wizard](#setting-up-in-the-browser)
+instead: it only needs the database password in `.env`.
 
 If the repository is private, add a read-only deploy key first:
 
@@ -109,6 +112,60 @@ podman compose -f compose.prod.yaml exec web python manage.py createsuperuser
 
 If you will import from IPB, give the superuser **the same name as your IPB
 account**. The import links the two and keeps the password you set here.
+
+### Setting up in the browser
+
+Instead of filling in `.env`, you can let the forum ask for its settings in
+the browser, much like a WordPress installer. Put only a database password in
+`.env`, start the forum, and do steps 3 and the rest from the wizard:
+
+```sh
+cd ~/forums
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+mkdir -p data/media data/config backups
+podman compose -f compose.prod.yaml up -d --build
+```
+
+Add the Apache directives (step 3 below) and open `https://example.com/forums/`.
+With no `SECRET_KEY` anywhere, the forum starts in **setup mode** and every
+page leads to the wizard:
+
+1. **Setup code.** The forum writes a random code to `data/config/setup.key`
+   (and to its log: `podman compose -f compose.prod.yaml logs web`). Open the
+   file with SFTP or your control panel's file manager and enter the code. You
+   can also upload your own `setup.key` holding a code of 12 or more
+   characters. Ten wrong codes lock the wizard for 15 minutes.
+2. **Server settings.** The site address, the forum's path, the database,
+   Redis and the mail server. Anything the server already sets (in `.env` or
+   `compose.prod.yaml`, such as the database and Redis containers) is shown as
+   fixed and only tested. Each connection is tested before anything is saved;
+   then the wizard writes `data/config/settings.env` with a new `SECRET_KEY`
+   and the forum restarts by itself.
+3. **Admin account.** The forum's name, time zone and sender address, and the
+   first admin account. Use your IPB name if you'll import.
+4. **Passkey.** Optionally add a passkey to the admin account straight away.
+
+When the admin account is created the wizard **switches itself off for
+good**: it writes `SETUP_COMPLETE=True` to the settings file and deletes
+`setup.key`, and `/setup/` then answers "not found". From then on, server
+settings change only in the files and everything else in the admin.
+
+Notes:
+
+- Values in `.env` always win over `data/config/settings.env`. The wizard
+  never touches `.env`.
+- If the mail server runs on this same machine, add `MAIL_HOST` to `.env` (see
+  **Email** above) and run `./scripts/update.sh`; the wizard can't change it
+  from inside the container. You can skip mail in the wizard and set
+  `EMAIL_URL` later.
+- If the restart doesn't happen by itself, run
+  `podman compose -f compose.prod.yaml up -d` and reload the page.
+- Without containers (a hosting panel's Python app, say), the wizard writes
+  `.env` next to `manage.py`, or the file named by `ENV_FILE`. The folder must
+  be writable by the forum; if it isn't, the wizard shows the file's text for
+  you to save yourself.
+- The wizard never runs on a forum that already has a `SECRET_KEY`, so
+  existing sites aren't affected.
 
 ## 3. Put it on the web
 

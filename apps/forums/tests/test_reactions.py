@@ -29,7 +29,7 @@ class ReactionTests(TestCase):
 
     def test_defaults_exist(self):
         self.assertEqual(list(Reaction.objects.values_list("name", flat=True)),
-                         ["Like", "Haha", "Thanks", "Confused", "Sad"])
+                         ["Like", "Haha", "Thanks", "Confused", "Sad", "Dislike"])
         self.assertTrue(self.haha.is_laugh)
         self.assertEqual(self.haha.image_url, "/static/noto/1f602.png")
 
@@ -90,13 +90,13 @@ class MissedReactionTests(TestCase):
         return json.loads(html[html.index(">", start) + 1:html.index("</script>", start)])
 
     def test_reactions_while_away_pop_up_once_on_next_visit(self):
-        self.assertEqual(self.missed_on_page(), {"items": [], "more": 0, "messages": [], "more_messages": 0})  # first visit: no replay
+        self.assertEqual(self.missed_on_page(), {"items": [], "more": 0, "mentions": [], "more_mentions": 0, "messages": [], "more_messages": 0})  # first visit: no replay
         PostReaction.objects.create(post=self.post, user=self.bob, reaction=self.haha)
         missed = self.missed_on_page()
         self.assertEqual(len(missed["items"]), 1)
         self.assertEqual(missed["items"][0]["username"], "bob")
         self.assertEqual(missed["items"][0]["reaction"], "Haha")
-        self.assertEqual(self.missed_on_page(), {"items": [], "more": 0, "messages": [], "more_messages": 0})  # shown once
+        self.assertEqual(self.missed_on_page(), {"items": [], "more": 0, "mentions": [], "more_mentions": 0, "messages": [], "more_messages": 0})  # shown once
 
     def test_too_many_are_summed_up(self):
         self.missed_on_page()

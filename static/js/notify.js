@@ -1,5 +1,5 @@
 // Live pop-up notifications at the bottom of the screen (someone reacted to your
-// post, or sent you a private message). The page also tells the server whether
+// post, @mentioned you, or sent you a private message). The page also tells the server whether
 // it is in view, so a message that popped up here isn't emailed as well.
 (function () {
   const script = document.currentScript;
@@ -62,8 +62,29 @@
     place(toast, true); // stays until dismissed or tapped: it may stand in for the email
   }
 
+  function showMention(note) {
+    const toast = document.createElement("a");
+    toast.className = "toast toast-mention";
+    toast.href = note.url;
+    const icon = document.createElement("span");
+    icon.className = "toast-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "@";
+    const text = document.createElement("span");
+    text.className = "toast-text";
+    const who = document.createElement("strong");
+    who.textContent = note.username;
+    const where = document.createElement("strong");
+    where.textContent = note.where;
+    text.append(who, " mentioned you in ", where);
+    toast.append(icon, text, closeButton(toast));
+    place(toast);
+  }
+
   function show(note) {
     if (note.type === "more") { showMore(note.count, "reaction", "to your posts"); return; }
+    if (note.type === "more_mentions") { showMore(note.count, "mention", "of you"); return; }
+    if (note.type === "mention") { showMention(note); return; }
     if (note.type === "more_messages") { showMore(note.count, "conversation", "with new messages"); return; }
     if (note.type === "message") { showMessage(note); return; }
     if (note.type !== "reaction") return;
@@ -138,6 +159,8 @@
       const data = JSON.parse(missed.textContent);
       (data.items || []).forEach(show);
       if (data.more) show({ type: "more", count: data.more });
+      (data.mentions || []).forEach(show);
+      if (data.more_mentions) show({ type: "more_mentions", count: data.more_mentions });
       (data.messages || []).forEach(show);
       if (data.more_messages) show({ type: "more_messages", count: data.more_messages });
     } catch (err) { /* ignore bad data */ }

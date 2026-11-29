@@ -1,3 +1,4 @@
 {% load static %}<link rel="stylesheet" href="{% static 'vendor/quill-2.0.3/quill.snow.css' %}">
 <script src="{% static 'vendor/quill-2.0.3/quill.js' %}"></script>
+{% if user.is_authenticated %}<script src="{% static 'js/mentions.js' %}" data-lookup="{% url 'accounts:mention_lookup' %}"></script>{% endif %}
 <script src="{% static 'js/editor.js' %}"></script>

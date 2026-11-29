@@ -1,0 +1,31 @@
+{% extends "setup/base.html" %}
+{% block title %}Restarting{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Saved. Restarting the forum…</h1>
+  <p>All the tests passed and the settings are saved. The forum is restarting with them, which can take a minute
+     while it creates its database tables. This page moves on by itself.</p>
+  <p id="slow" class="muted" hidden>Still waiting. If nothing happens within a few minutes, restart the forum yourself
+     (for the containers: <code>podman compose -f compose.prod.yaml up -d</code>), then open <a href="{{ next_url }}">{{ next_url }}</a>.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var started = Date.now();
+  function poll() {
+    fetch("{{ status_url|escapejs }}", {cache: "no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.stage !== "settings") { window.location.href = "{{ next_url|escapejs }}"; return; }
+        retry();
+      }, retry);
+  }
+  function retry() {
+    if (Date.now() - started > 90000) document.getElementById("slow").hidden = false;
+    setTimeout(poll, 2000);
+  }
+  setTimeout(poll, 3000);
+})();
+</script>
+{% endblock %}

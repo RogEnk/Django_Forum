@@ -1,10 +1,17 @@
+import zoneinfo
+
 from django import forms
 from django.contrib import admin
+from django.db import models
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 from apps.forums.templatetags.forum_tags import sanitize
 
-from .models import Banner, Favicon, MotdQuote, Page, SidebarBlock
+from . import site_settings
+from .models import Banner, Favicon, MotdQuote, Page, SidebarBlock, SiteSettings
 
 
 class PageForm(forms.ModelForm):
@@ -82,3 +89,84 @@ class SidebarBlockAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser
+
+
+def _stored(value):
+    """A value in effect, as the Site settings form shows it."""
+    if isinstance(value, (list, tuple)):
+        return "\n".join(value)
+    return value
+
+
+class SiteSettingsForm(forms.ModelForm):
+    class Meta:
+        model = SiteSettings
+        exclude = ["updated_at"]
+        widgets = {
+            "blocked_email_domains": forms.Textarea(attrs={"rows": 4}),
+            "old_urls": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        zones = sorted(zoneinfo.available_timezones())
+        self.fields["time_zone"] = forms.ChoiceField(
+            choices=[("", "---------")] + [(z, z) for z in zones], required=False,
+            help_text=self.fields["time_zone"].help_text,
+        )
+        current = site_settings.get()
+        for field, (name, _read) in site_settings.FIELDS.items():
+            form_field = self.fields[field]
+            if isinstance(SiteSettings._meta.get_field(field), models.BooleanField):
+                form_field = self.fields[field] = forms.BooleanField(
+                    required=False, label=form_field.label, help_text=form_field.help_text,
+                )
+            # An empty or locked field shows the value in effect, so it's clear what it is.
+            if getattr(self.instance, field) in (None, "") or site_settings.in_env(name):
+                self.initial[field] = _stored(getattr(current, name))
+            if site_settings.in_env(name):
+                form_field.disabled = True
+                form_field.help_text = format_html(
+                    "<strong>Locked: {} is set in .env, which wins.</strong> Remove it there "
+                    "(and restart) to change it here. {}", name, mark_safe(form_field.help_text),
+                )
+
+    def clean_time_zone(self):
+        return self.cleaned_data["time_zone"] or None
+
+    def clean(self):
+        cleaned = super().clean()
+        # Locked fields only show the .env value; keep whatever was saved here before.
+        for field, (name, _read) in site_settings.FIELDS.items():
+            if site_settings.in_env(name):
+                cleaned[field] = getattr(self.instance, field)
+        return cleaned
+
+
+@admin.register(SiteSettings)
+class SiteSettingsAdmin(admin.ModelAdmin):
+    """One page of settings that would otherwise need shell access to .env."""
+
+    form = SiteSettingsForm
+    fieldsets = [
+        ("Site", {"fields": ["site_name", "site_logo", "show_powered_by", "time_zone", "site_url"]}),
+        ("Emails", {"fields": ["default_from_email", "topic_emails", "digest_hour", "digest_weekday"]}),
+        ("Sign-up spam checks", {"fields": [
+            "registration_email_confirm", "stopforumspam", "stopforumspam_min_confidence",
+            "stopforumspam_timeout", "block_disposable_email", "blocked_email_domains",
+            "registration_min_seconds",
+        ]}),
+        ("Importing from IPB", {"fields": ["ipb_prefix", "old_urls"]}),
+    ]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_object(self, request, object_id, from_field=None):
+        return SiteSettings.objects.filter(pk=1).first() or SiteSettings(pk=1)
+
+    def changelist_view(self, request, extra_context=None):
+        return redirect(reverse("admin:pages_sitesettings_change", args=[1]))

@@ -82,6 +82,8 @@ class ImporterTests(TestCase):
         self.assertEqual(alice.primary_group.ipb_id, 3)
         self.assertEqual([g.ipb_id for g in alice.secondary_groups.all()], [7])
         self.assertEqual(alice.avatar.name, "ipb/monthly_2020_01/av.png")
+        self.assertEqual(alice.about_me, "<p>I fly Spitfires.</p>")
+        self.assertEqual(User.objects.get(ipb_id=3).about_me, "")
         # Alice still has an IPB 3 style salted MD5 hash.
         self.assertTrue(alice.password.startswith("ipb_md5$s@lt$"))
         bob = User.objects.get(ipb_id=3)

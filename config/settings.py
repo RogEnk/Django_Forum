@@ -20,12 +20,40 @@ env = environ.Env(
     REDIS_URL=(str, ""),
     TIME_ZONE=(str, "UTC"),
 )
-environ.Env.read_env(BASE_DIR / ".env", overwrite=False)
+# The settings file: .env next to manage.py, unless ENV_FILE points elsewhere
+# (compose.prod.yaml keeps it in data/config/ so the setup wizard can write it).
+ENV_FILE = Path(os.environ.get("ENV_FILE") or BASE_DIR / ".env")
+# An empty value for these means nothing, so let the settings file fill it in
+# (compose passes SECRET_KEY= when the server's .env doesn't set it).
+for _name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL", "EMAIL_URL", "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS"):
+    if not os.environ.get(_name, "x").strip():
+        del os.environ[_name]
+# What the server itself sets (compose, systemd, a hosting panel). These win
+# over the settings file, and the setup wizard shows them as fixed.
+SERVER_ENV = frozenset(os.environ)
+environ.Env.read_env(ENV_FILE, overwrite=False)
 
 DEBUG = env("DEBUG")
 INSECURE_KEY = "insecure-dev-key-change-me"
 SECRET_KEY = env("SECRET_KEY", default=INSECURE_KEY)
-if SECRET_KEY == INSECURE_KEY and not DEBUG and "test" not in sys.argv:
+
+# First-run setup (apps/setup). With no SECRET_KEY on a real server the forum
+# starts in setup mode: it only serves the setup wizard at /setup/, which
+# writes the settings file. SETUP_STAGE=admin then asks for the first admin
+# account, and SETUP_COMPLETE=True switches the wizard off for good.
+SETUP_COMPLETE = env.bool("SETUP_COMPLETE", default=False)
+SETUP_STAGE = "" if SETUP_COMPLETE else env("SETUP_STAGE", default="")
+SETUP_KEY_FILE = Path(env("SETUP_KEY_FILE", default=str(ENV_FILE.parent / "setup.key")))
+# Where the wizard tells people to find these files (the server's own path when
+# that differs from the container's).
+SETUP_FILES_SHOWN = env("SETUP_FILES_SHOWN", default=str(ENV_FILE.parent))
+SETUP_MODE = SECRET_KEY == INSECURE_KEY and not DEBUG and not SETUP_COMPLETE and "test" not in sys.argv
+if SETUP_MODE:
+    import secrets
+
+    # Only for the wizard's own cookies; the wizard writes the real one.
+    SECRET_KEY = secrets.token_urlsafe(50)
+elif SECRET_KEY == INSECURE_KEY and not DEBUG and "test" not in sys.argv:
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("Set SECRET_KEY (or DEBUG=True for local development).")
@@ -52,6 +80,8 @@ INSTALLED_APPS = [
     "apps.downloads",
     "apps.events",
     "apps.addons",
+    "apps.setup",
+    "apps.donations",
 ]
 
 MIDDLEWARE = [
@@ -61,6 +91,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.pages.site_settings.TimeZoneMiddleware",
     "apps.accounts.middleware.LastActivityMiddleware",
     "apps.addons.middleware.AddonMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -82,6 +113,7 @@ TEMPLATES = [
                 "apps.pages.context_processors.nav_pages",
                 "apps.messaging.context_processors.unread_messages",
                 "apps.forums.context_processors.missed_reactions",
+                "apps.donations.context_processors.sandbox_donations",
             ],
         },
     },
@@ -102,6 +134,10 @@ IPB_DATABASE_URL = env("IPB_DATABASE_URL", default="")
 # started from the admin (compose.prod.yaml mounts them here).
 IPB_UPLOADS_DIR = env("IPB_UPLOADS_DIR", default="")
 IPB_DOWNLOADS_DIR = env("IPB_DOWNLOADS_DIR", default="")
+# IPB's table prefix, and the old forum's addresses (space separated) so links
+# to it inside posts point at the new forum. Both can be set in the admin too.
+IPB_PREFIX = env("IPB_PREFIX", default="")
+OLD_URLS = env("OLD_URLS", default="").split()
 # Where imports started from the admin write their progress.
 IMPORT_LOG_DIR = env("IMPORT_LOG_DIR", default=os.path.join(tempfile.gettempdir(), "forum-imports"))
 
@@ -171,6 +207,11 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "forums:index"
 LOGOUT_REDIRECT_URL = "forums:index"
 
+# From here on, the site name and logo, emails, digests and sign-up spam checks
+# (and TIME_ZONE, IPB_PREFIX, OLD_URLS above) can also be changed on the
+# admin's Site settings page; see apps/pages/site_settings.py. A value set in
+# .env wins over the admin.
+
 # Outgoing mail (password resets). Prints to the console unless EMAIL_URL is
 # set, e.g. smtp+tls://user:password@smtp.example.com:587
 vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
@@ -218,7 +259,7 @@ if not APP_VERSION:
     except OSError:
         pass
 
-# Production hardening. Caddy terminates HTTPS and forwards X-Forwarded-Proto.
+# Production hardening. The web server terminates HTTPS and forwards X-Forwarded-Proto.
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
@@ -227,6 +268,39 @@ if not DEBUG:
     SECURE_REFERRER_POLICY = "same-origin"
     SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+
+# Passkeys (apps/accounts/passkeys.py) are tied to the site's domain. Set
+# PASSKEY_RP_ID only to share them across subdomains, e.g. example.com.
+PASSKEY_RP_ID = env("PASSKEY_RP_ID", default="")
+
+if SETUP_STAGE == "admin":
+    # The wizard's second step: every page leads to it until an admin exists.
+    MIDDLEWARE.insert(0, "apps.setup.middleware.SetupPendingMiddleware")
+
+if SETUP_MODE:
+    # Nothing else is configured yet, maybe not even the database: serve only
+    # the wizard, keep its session in a signed cookie, and accept any host
+    # name and plain HTTP until the real settings are in place.
+    ROOT_URLCONF = "apps.setup.setup_mode_urls"
+    ALLOWED_HOSTS = ["*"]
+    # (The auth and messages parts stay only so Django's checks pass; the
+    # wizard's pages never touch them.)
+    MIDDLEWARE = [
+        "django.middleware.security.SecurityMiddleware",
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.middleware.common.CommonMiddleware",
+        "django.middleware.csrf.CsrfViewMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+        "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    ]
+    SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False
+    TEMPLATES[0]["OPTIONS"]["context_processors"] = [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]
 
 LOGGING = {
     "version": 1,

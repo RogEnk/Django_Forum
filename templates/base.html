@@ -30,6 +30,7 @@
           <a class="user-link" href="{% url 'messaging:inbox' %}" title="Messages">Messages{% with n=unread_message_count %}{% if n %} <span class="count">{{ n }}</span>{% endif %}{% endwith %}</a>
           {% endif %}
           {% if user.is_staff %}<a class="user-link" href="{% url 'admin:index' %}">Admin</a>{% endif %}
+          {% if user.is_active and user.is_staff and user.donation_admin.enabled %}<a class="button small" href="{% url 'donations:access' %}">Donation admin</a>{% endif %}
           <a class="user-link user-name" href="{{ user.get_absolute_url }}">{{ user.username }}</a>
           <form method="post" action="{% url 'accounts:logout' %}" class="inline">
             {% csrf_token %}<button type="submit" class="user-link">Sign out</button>
@@ -46,6 +47,7 @@
           <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' %} class="active"{% endif %}>Browse</a></li>
           {% for p in nav_pages %}<li><a href="{{ p.get_absolute_url }}"{% if section == 'pages' and request.path == p.get_absolute_url %} class="active"{% endif %}>{{ p.title }}</a></li>{% endfor %}
           <li><a href="{% url 'forums:index' %}#chatbox">Chat</a></li>
+          {% if sandbox_donations_enabled %}<li><a href="{% url 'donations:index' %}">Sandbox donations</a></li>{% endif %}
         </ul>
         <form class="nav-search" action="{% url 'forums:search' %}" method="get" role="search">
           <input type="search" name="q" placeholder="Search..." aria-label="Search" value="{{ request.GET.q|default:'' }}">

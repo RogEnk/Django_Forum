@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Donation settings{% endblock %}
+{% block content %}
+<h1>Donation settings</h1>
+{% include "donations/_admin_nav.html" %}
+{% if saved %}<p>Settings saved. Payments are not enabled yet.</p>{% endif %}
+{% if mode_changed %}<p>Verify the matching PayPal webhook and account configuration before enabling payments.</p>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button class="button primary" type="submit">Save settings</button>
+</form>
+<form method="post" action="{% url 'donations:test_sandbox' %}">
+  {% csrf_token %}
+  <button class="button" type="submit">Test sandbox connection</button>
+</form>
+{% endblock %}

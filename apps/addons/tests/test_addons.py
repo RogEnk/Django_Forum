@@ -219,13 +219,15 @@ class RunnerTests(TestCase):
         with self.assertRaisesMessage(runner.CannotStart, "Import from IPB"):
             runner.start(Addon.objects.filter(key="gallery"))
 
-    @override_settings(IMPORT_LOG_DIR=tempfile.mkdtemp(), IPB_UPLOADS_DIR="/ipb-uploads", IPB_DOWNLOADS_DIR="/ipb-downloads")
+    @override_settings(
+        IMPORT_LOG_DIR=tempfile.mkdtemp(), IPB_UPLOADS_DIR="/ipb-uploads", IPB_DOWNLOADS_DIR="/ipb-downloads",
+        IPB_PREFIX="ipb_", OLD_URLS=["https://old.example.com"],
+    )
     def test_start_runs_the_import_command(self):
         admin = User.objects.create_superuser("admin", "a@x.com", "x")
         child = mock.Mock(pid=4321)
         with mock.patch.object(runner, "check_ipb_database"), \
-                mock.patch.object(runner.subprocess, "Popen", return_value=child) as popen, \
-                mock.patch.dict("os.environ", {"IPB_PREFIX": "ipb_", "OLD_URLS": "https://old.example.com"}):
+                mock.patch.object(runner.subprocess, "Popen", return_value=child) as popen:
             run = runner.start(Addon.objects.filter(key__in=["gallery", "downloads"]), admin)
             command = popen.call_args.args[0]
             self.assertEqual(command[2:], [

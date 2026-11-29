@@ -1,0 +1,62 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Set up{% endblock %} - Djangora</title>
+  <style>
+    :root { --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #5d6677; --line: #d8dce3;
+            --accent: #2457c5; --ok: #1d7a3e; --bad: #b42318; --lock: #eef1f6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #14171c; --card: #1d2128; --text: #e6e9ef; --muted: #9aa3b2; --line: #343a45;
+              --accent: #7aa2ff; --ok: #5fcf86; --bad: #ff8a80; --lock: #252a33; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+    .brand { font-weight: 700; font-size: 20px; margin-bottom: 4px; }
+    .steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 24px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
+    .steps li::after { content: "›"; margin-left: 8px; }
+    .steps li:last-child::after { content: ""; }
+    .steps .now { color: var(--text); font-weight: 600; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+    h1 { font-size: 24px; margin: 0 0 12px; }
+    h2 { font-size: 18px; margin: 0 0 8px; }
+    p { margin: 0 0 12px; }
+    .muted, .helptext { color: var(--muted); font-size: 14px; }
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    input[type=text], input[type=password], input[type=email], input[type=number], textarea, select {
+      width: 100%; padding: 9px 10px; font: inherit; color: inherit; background: var(--card);
+      border: 1px solid var(--line); border-radius: 6px; }
+    .field { margin-bottom: 14px; }
+    .field .helptext { display: block; margin-top: 4px; }
+    .row { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
+
+    @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+    button, .button { display: inline-block; padding: 10px 18px; font: inherit; font-weight: 600; border-radius: 6px;
+             border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; }
+    .button.secondary { background: transparent; color: var(--accent); }
+    .errorlist { color: var(--bad); list-style: none; padding: 0; margin: 4px 0; font-size: 14px; }
+    .locked { background: var(--lock); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
+    .result { padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; border-left: 4px solid; }
+    .result.ok { border-color: var(--ok); } .result.bad { border-color: var(--bad); }
+    code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+    pre { background: var(--lock); padding: 12px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+    .warn { border-left: 4px solid var(--bad); padding-left: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">Djangora setup</div>
+  <ol class="steps">
+    <li{% if step == 1 %} class="now"{% endif %}>1. Server settings</li>
+    <li{% if step == 2 %} class="now"{% endif %}>2. Admin account</li>
+    <li{% if step == 3 %} class="now"{% endif %}>3. Passkey</li>
+  </ol>
+  {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

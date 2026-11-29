@@ -3,7 +3,8 @@
 #
 # On the server, copy .env.prod.example to .env, fill it in, then:
 #   podman compose -f compose.prod.yaml up -d --build
-# See docs/DEPLOY.md for the full guide.
+# Or put only POSTGRES_PASSWORD in .env, start it, and finish in the browser
+# with the setup wizard. See docs/DEPLOY.md for the full guide.
 services:
   web:
     build:
@@ -14,7 +15,12 @@ services:
     environment:
       DATABASE_URL: postgres://forums:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/forums
       REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      # Without one, the forum starts the setup wizard, which writes one to
+      # data/config/settings.env.
+      SECRET_KEY: ${SECRET_KEY:-}
+      # Settings the setup wizard writes. Those in .env win over these.
+      ENV_FILE: /app/data/config/settings.env
+      SETUP_FILES_SHOWN: data/config (in the forum's folder on the server)
       # The path the forum lives under. Set URL_PREFIX= (empty) in .env to
       # serve it at the site root.
       URL_PREFIX: ${URL_PREFIX-forums}
@@ -36,6 +42,9 @@ services:
     volumes:
       # Uploaded files live on the host so Apache can serve them directly.
       - ./data/media:/app/media
+      # The setup wizard's settings file and setup.key.
+      - ./data/config:/app/data/config
+      - ./data/secrets:/app/data/secrets
       - ./ipb-uploads:/ipb-uploads:ro
       - ./ipb-downloads:/ipb-downloads:ro
     healthcheck:

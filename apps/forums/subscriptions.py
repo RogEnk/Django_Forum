@@ -13,7 +13,6 @@ import logging
 import re
 from datetime import datetime, time, timedelta
 
-from django.conf import settings
 from django.core import signing
 from django.core.mail import EmailMessage, get_connection
 from django.db.models import F, Q
@@ -22,6 +21,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.text import Truncator
+
+from apps.pages import site_settings
 
 from . import permissions
 from .models import TopicSubscription
@@ -94,7 +95,7 @@ def read_token(token):
 # Building emails ------------------------------------------------------------
 
 def absolute(path):
-    return f"{settings.SITE_URL}{path}"
+    return f"{site_settings.get().SITE_URL}{path}"
 
 
 def excerpt(content, length):
@@ -113,12 +114,18 @@ def excerpt(content, length):
     return Truncator(text).chars(length)
 
 
+def sending_emails():
+    """False when member emails are switched off (TOPIC_EMAILS=off)."""
+    return site_settings.get().TOPIC_EMAILS in ("all", "staff")
+
+
 def may_email(user):
     if not (user.is_active and user.email):
         return False
-    if settings.TOPIC_EMAILS == "all":
+    mode = site_settings.get().TOPIC_EMAILS
+    if mode == "all":
         return True
-    if settings.TOPIC_EMAILS == "staff":
+    if mode == "staff":
         return user.is_staff or user.is_superuser
     return False
 
@@ -131,6 +138,7 @@ def build_email(user, subject, body, unsubscribe_url):
     return EmailMessage(
         subject=" ".join(subject.split()),
         body=body,
+        from_email=site_settings.get().DEFAULT_FROM_EMAIL,
         to=[user.email],
         headers={
             # Lets mail apps show their own "Unsubscribe" button (one click, RFC 8058).
@@ -156,7 +164,7 @@ def send_emails(messages):
 def _common(user):
     return {
         "user": user,
-        "SITE_NAME": settings.SITE_NAME,
+        "SITE_NAME": site_settings.get().SITE_NAME,
         "manage_url": absolute(reverse("forums:followed")),
     }
 
@@ -165,7 +173,7 @@ def _common(user):
 
 def notify_reply(post):
     """Email the reply to members who follow the topic immediately."""
-    if settings.TOPIC_EMAILS not in ("all", "staff"):
+    if not sending_emails():
         return 0
     topic = post.topic
     subs = (
@@ -204,13 +212,14 @@ def notify_reply(post):
 
 def last_digest_time(frequency, now=None):
     """When the most recent daily or weekly digest was due, in the site's time zone."""
+    site = site_settings.get()
     local = timezone.localtime(now or timezone.now())
     day = local.date()
-    if local.time() < time(settings.DIGEST_HOUR):
+    if local.time() < time(site.DIGEST_HOUR):
         day -= timedelta(days=1)
     if frequency == TopicSubscription.WEEKLY:
-        day -= timedelta(days=(day.weekday() - settings.DIGEST_WEEKDAY) % 7)
-    return timezone.make_aware(datetime.combine(day, time(settings.DIGEST_HOUR)))
+        day -= timedelta(days=(day.weekday() - site.DIGEST_WEEKDAY) % 7)
+    return timezone.make_aware(datetime.combine(day, time(site.DIGEST_HOUR)))
 
 
 def send_digests(frequency, now=None, report=log.info):
@@ -231,7 +240,7 @@ def send_digests(frequency, now=None, report=log.info):
         return 0
 
     emails = 0
-    sending = settings.TOPIC_EMAILS in ("all", "staff")
+    sending = sending_emails()
     for subs in by_user.values():
         user = subs[0].user
         items = []

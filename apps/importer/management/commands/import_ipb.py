@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.addons.models import Addon, ImportRun
 from apps.importer.importer import ADDONS, STEPS, Importer
 from apps.importer.source import Source, connect_mysql
+from apps.pages import site_settings
 
 
 class Command(BaseCommand):
@@ -21,7 +22,9 @@ class Command(BaseCommand):
             "--url", default=settings.IPB_DATABASE_URL,
             help="mysql://user:pass@host:3306/dbname (default: IPB_DATABASE_URL)",
         )
-        parser.add_argument("--prefix", default="", help="IPB table prefix, e.g. ibf_")
+        parser.add_argument(
+            "--prefix", help="IPB table prefix, e.g. ibf_ (default: the admin's Site settings, or IPB_PREFIX)"
+        )
         parser.add_argument(
             "--uploads", help="Path to IPB's uploads folder; its files are copied into media/ipb/"
         )
@@ -33,7 +36,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--old-url", action="append", default=[],
             help="The old forum's address, e.g. https://forum.example.com. Links to it in "
-                 "posts become links on this site. Can be given more than once.",
+                 "posts become links on this site. Can be given more than once "
+                 "(default: the admin's Site settings, or OLD_URLS).",
         )
         parser.add_argument(
             "--only", nargs="+", choices=STEPS, help="Run only these steps (default: all)"
@@ -100,17 +104,17 @@ class Command(BaseCommand):
         except Exception as exc:  # noqa: BLE001
             raise CommandError(f"Could not connect to the IPB database: {exc}") from exc
 
-        source = Source(connection, prefix=options["prefix"])
+        site = site_settings.get()
+        prefix = site.IPB_PREFIX if options["prefix"] is None else options["prefix"]
+        source = Source(connection, prefix=prefix)
         if not source.has_table("core_members"):
-            raise CommandError(
-                f"No {options['prefix']}core_members table found. Is --prefix right?"
-            )
+            raise CommandError(f"No {prefix}core_members table found. Is --prefix right?")
         addons, addon_files = self.addon_choices(options)
         importer = Importer(
             source,
             log=self.log,
             batch_size=options["batch_size"],
-            old_urls=options["old_url"],
+            old_urls=options["old_url"] or site.OLD_URLS,
             uploads_dir=options["uploads"],
             addons=addons,
             addon_files=addon_files,

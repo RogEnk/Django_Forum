@@ -18,6 +18,7 @@ services:
       - "8000:8000"
     volumes:
       - media:/app/media
+      - donation_secrets:/app/data/secrets
       # Copy IPB's uploads folder here for the importer (git-ignored).
       - ./ipb-uploads:/ipb-uploads:ro,Z
       - ./ipb-downloads:/ipb-downloads:ro,Z
@@ -56,3 +57,4 @@ volumes:
   pgdata:
   ipbdata:
   media:
+  donation_secrets:

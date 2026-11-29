@@ -1,3 +1,5 @@
 Emoji images from Noto Emoji by Google (https://github.com/googlefonts/noto-emoji),
 licensed under the Apache License 2.0 (LICENSE in this folder). Files are
 named by Unicode code point, taken unmodified from the 64px set.
+Rank icons added later (Nov 2026) are the same 64px Noto images, as packaged
+in emoji-datasource-google 15.1.2.

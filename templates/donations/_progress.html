@@ -1,0 +1,13 @@
+{% load l10n %}
+<div class="donation-progress">
+  <h3>{{ campaign.year }} target</h3>
+  {% with net=campaign.sandbox_net_usd %}
+  {% if net is not None %}
+    <p>${{ net }} of ${{ campaign.target_usd }} USD</p>
+    <progress value="{{ net|unlocalize }}" max="{{ campaign.target_usd|unlocalize }}" aria-label="{{ campaign.year }} sandbox donation progress">${{ net }} of ${{ campaign.target_usd }}</progress>
+  {% else %}
+    <p>Target: ${{ campaign.target_usd }} USD</p>
+    <p>Progress unavailable pending financial review.</p>
+  {% endif %}
+  {% endwith %}
+</div>
