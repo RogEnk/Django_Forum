@@ -29,6 +29,7 @@ def build_urlpatterns(prefix):
         path("calendar/", include("apps.events.urls")),
         path("donations/", include("apps.donations.urls")),
         path("reports/", include("apps.reports.urls")),
+        path("daily/", include("apps.daily.urls")),
         path("", include("apps.accounts.urls")),
         path("", include("apps.polls.urls")),
         path("", include("apps.forums.urls")),

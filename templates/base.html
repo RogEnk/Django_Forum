@@ -52,7 +52,7 @@
           <li><a href="{% url 'forums:index' %}"{% if section == 'forums' or section == 'gallery' or section == 'downloads' or section == 'events' or request.resolver_match.url_name == 'member_list' %} class="active"{% endif %}>Browse</a></li>
           {% for p in nav_pages %}<li><a href="{{ p.get_absolute_url }}"{% if section == 'pages' and request.path == p.get_absolute_url %} class="active"{% endif %}>{{ p.title }}</a></li>{% endfor %}
           <li><a href="{% url 'forums:index' %}#chatbox">Chat</a></li>
-          {% if sandbox_donations_enabled %}<li><a href="{% url 'donations:index' %}">Sandbox donations</a></li>{% endif %}
+          {% if donations_enabled %}<li><a href="{% url 'donations:index' %}">{% if donations_sandbox %}Sandbox donations{% else %}Donate{% endif %}</a></li>{% endif %}
         </ul>
         <form class="nav-search" action="{% url 'forums:search' %}" method="get" role="search">
           <input type="search" name="q" placeholder="Search..." aria-label="Search" value="{{ request.GET.q|default:'' }}">

@@ -41,7 +41,7 @@
   <aside class="post-author">
     {% if post.author %}
       <a class="author-name" href="{{ post.author.get_absolute_url }}">{{ post.author.username }}</a>
-      {% if post.sandbox_supporter %}<div><span class="badge">Sandbox supporter</span></div>{% endif %}
+      {% if post.sandbox_supporter %}<div><span class="badge">{% if donations_sandbox %}Sandbox supporter{% else %}Supporter{% endif %}</span></div>{% endif %}
       {% avatar post.author "avatar large" %}
       {% include "accounts/_reputation.html" with member=post.author %}
       {% if post.author.primary_group %}{% with color=post.author.primary_group|group_color %}<div class="author-group"{% if color %} style="color: {{ color }}"{% endif %}>{{ post.author.primary_group.name }}</div>{% endwith %}{% endif %}

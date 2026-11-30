@@ -19,10 +19,11 @@ pages and sidebar blocks, a message of the day, member-selectable themes,
 passkey sign-in, a browser setup wizard and spam sign-up protection. See the
 [feature tour](docs/features.md) and [admin guide](docs/admin-guide.md).
 
-**Donations are experimental and PayPal sandbox-only.** Test one-time and
-monthly checkout, annual targets and reconciliation; do not use this version
-for real donations. See [donation administration](docs/admin-guide.md#donation-administration)
-and [live readiness](docs/admin-guide.md#preparing-for-live-paypal-donations).
+**Donations** (one-time and monthly, through PayPal) start in PayPal's
+sandbox; test checkout, annual targets and reconciliation there, then switch
+to live. See [donation administration](docs/admin-guide.md#donation-administration),
+[going live](docs/admin-guide.md#going-live-with-paypal-donations) and
+[importing earlier donations](docs/admin-guide.md#importing-earlier-donations).
 
 ### Message of the day
 

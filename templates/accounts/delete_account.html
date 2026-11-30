@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Delete your account{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Delete your account</h1>
+  {% if staff %}
+  <p>Staff accounts can't be deleted from here, so the forum is never left without an administrator.
+     Ask another administrator to delete your account in the admin.</p>
+  {% else %}
+  <p>This deletes your account straight away and can't be undone. It removes:</p>
+  <ul>
+    <li>your profile: email address, picture, signature, about me, birthday and settings</li>
+    <li>your reactions, poll votes, followed topics, notifications and passkeys</li>
+    <li>your name from your posts, messages, comments and uploads, and the IP addresses saved with them</li>
+  </ul>
+  <p>Your posts, comments and uploads stay so that topics still make sense, and private messages you
+     sent stay with the people you sent them to. They just won't
+     show your name any more. If you want any of them removed too, delete them first or ask the staff.</p>
+  <form method="post" class="stacked">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <button type="submit" class="button danger" onclick="return confirm('Delete your account for good?')">Delete my account</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -2,7 +2,7 @@ import logging
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
@@ -21,8 +21,8 @@ from apps.donations.supporters import supporter_ids
 from apps.forums.services import client_ip
 from apps.pages import site_settings
 
-from . import confirmation, members, ranks
-from .forms import ProfileForm, RegistrationForm, ResendConfirmationForm
+from . import confirmation, members, privacy, ranks
+from .forms import DeleteAccountForm, ProfileForm, RegistrationForm, ResendConfirmationForm
 from .models import MemberGroup, User
 from .themes import COOKIE, THEMES
 
@@ -162,6 +162,24 @@ def edit_profile(request):
         messages.success(request, "Profile saved.")
         return redirect(request.user)
     return render(request, "accounts/edit_profile.html", {"form": form})
+
+
+@login_required
+def delete_account(request):
+    """A member deletes their own account, and the name and IP addresses kept with their posts."""
+    user = request.user
+    if not privacy.can_erase_self(user):
+        return render(request, "accounts/delete_account.html", {"staff": True})
+    form = DeleteAccountForm(user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        log.info("Member %s (id %s) deleted their account", user.username, user.pk)
+        logout(request)
+        privacy.erase_member(user)
+        return render(request, "accounts/message.html", {
+            "title": "Account deleted",
+            "message": "Your account and personal details have been deleted. Thanks for being part of the forum.",
+        })
+    return render(request, "accounts/delete_account.html", {"form": form})
 
 
 @require_POST

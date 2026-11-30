@@ -16,7 +16,22 @@ from .models import DonationSettings
 from .secrets import decrypt
 
 
-SANDBOX_URL = "https://api-m.sandbox.paypal.com"
+API_URLS = {
+    DonationSettings.SANDBOX: "https://api-m.sandbox.paypal.com",
+    DonationSettings.LIVE: "https://api-m.paypal.com",
+}
+SANDBOX_URL = API_URLS[DonationSettings.SANDBOX]
+# Where PayPal sends donors to approve a payment, and the API hosts that
+# PayPal's own links point at, for each environment. Links to any other host
+# are refused, so a sandbox link can never be used in live mode or the reverse.
+APPROVAL_HOSTS = {
+    DonationSettings.SANDBOX: ("www.sandbox.paypal.com",),
+    DonationSettings.LIVE: ("www.paypal.com",),
+}
+API_HOSTS = {
+    DonationSettings.SANDBOX: ("api-m.sandbox.paypal.com", "api.sandbox.paypal.com"),
+    DonationSettings.LIVE: ("api-m.paypal.com", "api.paypal.com"),
+}
 MAX_RESPONSE_BYTES = 1024 * 1024
 IDENTIFIER = re.compile(r"^[A-Za-z0-9-]{1,100}$")
 USD_VALUE = re.compile(r"^[0-9]{1,10}(?:\.[0-9]{1,2})?$")
@@ -41,6 +56,9 @@ class WebhookVerificationError(PayPalError):
     pass
 
 
+WEBHOOK_VERIFY_URLS = frozenset(url + "/v1/notifications/verify-webhook-signature" for url in API_URLS.values())
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -52,7 +70,7 @@ def _identifier(value):
     return value
 
 
-def approval_link(response):
+def approval_link(response, environment=DonationSettings.SANDBOX):
     links = response.get("links") if isinstance(response, dict) else None
     if not isinstance(links, list):
         raise PayPalError("PayPal did not provide an approval link.")
@@ -64,12 +82,12 @@ def approval_link(response):
             continue
         try:
             parts = urlsplit(url)
-            if (parts.scheme == "https" and parts.hostname == "www.sandbox.paypal.com"
+            if (parts.scheme == "https" and parts.hostname in APPROVAL_HOSTS[environment]
                     and parts.port in (None, 443) and parts.username is None and parts.password is None):
                 return url
         except ValueError:
             continue
-    raise PayPalError("PayPal did not provide a valid sandbox approval link.")
+    raise PayPalError("PayPal did not provide a valid approval link.")
 
 
 def _webhook_error_detail(exc):
@@ -112,7 +130,7 @@ def _response(request):
                 raise PayPalError("PayPal response was too large.", log_reason="response_too_large")
     except HTTPError as exc:
         reason = f"paypal_http_{exc.code}"
-        if exc.code == 400 and request.full_url == SANDBOX_URL + "/v1/notifications/verify-webhook-signature":
+        if exc.code == 400 and request.full_url in WEBHOOK_VERIFY_URLS:
             reason += "_" + _webhook_error_detail(exc)
         raise PayPalError(f"PayPal returned HTTP {exc.code}.", log_reason=reason) from exc
     except (URLError, TimeoutError, OSError) as exc:
@@ -126,16 +144,20 @@ def _response(request):
     return data
 
 
-class SandboxPayPal:
+class PayPal:
+    """PayPal's REST API, in the environment (sandbox or live) chosen in the settings."""
+
     def __init__(self, config):
-        if config.mode != DonationSettings.SANDBOX:
-            raise PayPalError("Only the PayPal sandbox is supported.", log_reason="invalid_environment")
+        if config.mode not in API_URLS:
+            raise PayPalError("Unknown PayPal environment.", log_reason="invalid_environment")
         if not config.client_id or not config.encrypted_secret:
-            raise PayPalError("PayPal sandbox credentials are not configured.", log_reason="missing_credentials")
+            raise PayPalError("PayPal credentials are not configured.", log_reason="missing_credentials")
         try:
             secret = decrypt(config.encrypted_secret)
         except (ImproperlyConfigured, InvalidToken, UnicodeDecodeError) as exc:
             raise PayPalError("PayPal credentials could not be decrypted.", log_reason="credentials_unavailable") from exc
+        self.environment = config.mode
+        self.base_url = API_URLS[config.mode]
         self.client_id = config.client_id
         self.secret = secret
         self.webhook_id = config.webhook_id
@@ -145,7 +167,7 @@ class SandboxPayPal:
         if self._access_token is None:
             credentials = f"{self.client_id}:{self.secret}".encode("utf-8")
             request = Request(
-                SANDBOX_URL + "/v1/oauth2/token", data=b"grant_type=client_credentials",
+                self.base_url + "/v1/oauth2/token", data=b"grant_type=client_credentials",
                 headers={
                     "Authorization": "Basic " + base64.b64encode(credentials).decode("ascii"),
                     "Content-Type": "application/x-www-form-urlencoded",
@@ -171,7 +193,7 @@ class SandboxPayPal:
         if request_id is not None:
             headers["PayPal-Request-Id"] = _identifier(request_id)
         request = Request(
-            SANDBOX_URL + path, data=json.dumps(body).encode("utf-8"),
+            self.base_url + path, data=json.dumps(body).encode("utf-8"),
             headers=headers, method="POST",
         )
         return _response(request)
@@ -180,7 +202,7 @@ class SandboxPayPal:
         if params:
             path += "?" + urlencode(params)
         request = Request(
-            SANDBOX_URL + path,
+            self.base_url + path,
             headers={"Authorization": "Bearer " + self._token(), "Accept": "application/json"},
             method="GET",
         )
@@ -239,6 +261,18 @@ class SandboxPayPal:
     def get_subscription(self, subscription_id):
         return self._get(f"/v1/billing/subscriptions/{_identifier(subscription_id)}", {"fields": "plan"})
 
+    def search_transactions(self, start_date, end_date, page=1):
+        """One page of the account's transaction history (at most 31 days).
+
+        Needs the "Transaction search" feature ticked on the REST app in
+        PayPal's developer dashboard. Covers the last three years; new
+        transactions can take up to three hours to show.
+        """
+        return self._get("/v1/reporting/transactions", {
+            "start_date": start_date, "end_date": end_date, "fields": "transaction_info",
+            "page_size": 500, "page": page,
+        })
+
     def verify_webhook(self, headers, event):
         if not self.webhook_id:
             raise PayPalError("The PayPal webhook ID is not configured.", log_reason="missing_webhook_id")
@@ -289,7 +323,7 @@ def _donation_amount(amount):
         raise PayPalError("Invalid donation amount.")
 
 
-def refund_capture_id(response):
+def refund_capture_id(response, environment=DonationSettings.SANDBOX):
     links = response.get("links") if isinstance(response, dict) else None
     if not isinstance(links, list):
         return None
@@ -306,7 +340,7 @@ def refund_capture_id(response):
             parts = urlsplit(href)
             match = re.fullmatch(r"/v2/payments/captures/([A-Za-z0-9-]{1,100})", parts.path)
             valid = (
-                parts.scheme == "https" and parts.hostname in ("api-m.sandbox.paypal.com", "api.sandbox.paypal.com")
+                parts.scheme == "https" and parts.hostname in API_HOSTS[environment]
                 and parts.port in (None, 443) and parts.username is None and parts.password is None
                 and match is not None and not parts.query and not parts.fragment
             )
@@ -321,10 +355,10 @@ def refund_capture_id(response):
     return capture_id
 
 
-def verified_refund(response, refund_id, capture_id, captured_amount):
+def verified_refund(response, refund_id, capture_id, captured_amount, environment=DonationSettings.SANDBOX):
     if not isinstance(response, dict) or response.get("id") != refund_id or response.get("status") != "COMPLETED":
         raise PayPalError("PayPal refund has not been verified.")
-    linked_id = refund_capture_id(response)
+    linked_id = refund_capture_id(response, environment)
     if linked_id is None:
         return None
     if linked_id != _identifier(capture_id):

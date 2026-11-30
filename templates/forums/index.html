@@ -80,17 +80,17 @@
   </div>
 
   <aside class="sidebar">
-    {% if sandbox_donations_enabled and user.is_active and user.is_staff %}
+    {% if donations_enabled and not donations_sandbox or donations_enabled and user.is_active and user.is_staff %}
     <section class="box">
-      <h2 class="box-title">Donations &mdash; sandbox preview</h2>
+      <h2 class="box-title">Donations{% if donations_sandbox %} &mdash; sandbox preview{% endif %}</h2>
       <div class="padded">
-        <p>Staff preview: test money only, not real donations.</p>
+        {% if donations_sandbox %}<p>Staff preview: test money only, not real donations.</p>{% endif %}
         {% if donation_campaign %}
           {% include "donations/_progress.html" with campaign=donation_campaign %}
         {% else %}
           <p>No target configured for this year.</p>
         {% endif %}
-        <a class="button primary" href="{% url 'donations:index' %}">Donate in sandbox</a>
+        <a class="button primary" href="{% url 'donations:index' %}">{% if donations_sandbox %}Donate in sandbox{% else %}Donate{% endif %}</a>
       </div>
     </section>
     {% endif %}

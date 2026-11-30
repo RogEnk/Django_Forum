@@ -1,0 +1,8 @@
+<figure class="motd daily daily-{{ item.kind }}" data-motd="{{ item.pk }}">
+  <blockquote>{{ item.text|linebreaksbr }}{% if item.punchline %}
+    <details class="daily-punchline"><summary>Tell me</summary><p>{{ item.punchline }}</p></details>{% endif %}</blockquote>
+  <figcaption>
+    <span>{% if item.author %}— {{ item.author }}{% elif item.source == "icanhazdadjoke" %}via <a href="https://icanhazdadjoke.com/j/{{ item.source_id }}" rel="noopener" target="_blank">icanhazdadjoke.com</a>{% endif %}</span>
+    {% if can_refresh %}<button type="button" class="motd-refresh" data-url="{% url 'daily:another' item.kind %}" title="Show another {{ item.get_kind_display|lower }}" aria-label="Show another {{ item.get_kind_display|lower }}">↻</button>{% endif %}
+  </figcaption>
+</figure>

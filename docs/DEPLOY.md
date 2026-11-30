@@ -169,6 +169,8 @@ Add the Apache directives (step 3 below) and open `https://example.com/forums/`.
 With no `SECRET_KEY` anywhere, the forum starts in **setup mode** and every
 page leads to the wizard:
 
+![The setup wizard asking for the setup code](images/setup-code.png)
+
 1. **Setup code.** The forum writes a random code to `data/config/setup.key`
    (and to its log: `podman compose -f compose.prod.yaml logs web`). Open the
    file with SFTP or your control panel's file manager and enter the code. You
@@ -241,13 +243,14 @@ path, then add the nightly job with `crontab -e`. Replace
 
 Also copy `backups/` off the server regularly.
 
-If sandbox donations are configured, their encryption key needs a separate,
+If donations are configured, their encryption key needs a separate,
 secure backup and restore plan; the database backup alone is not enough.
 See [Donation administration](admin-guide.md#donation-administration).
 
 Add the hourly job that emails daily and weekly digests of followed topics
 and private messages (see "Following topics" below) to the same crontab,
-again substituting the actual checkout path:
+again substituting the actual checkout path. It also tidies away old unread
+markers and notifications:
 
 ```
 7 * * * * cd /ABSOLUTE/PATH/TO/forums && ./scripts/send-digests.sh >> data/digests.log 2>&1
@@ -378,9 +381,10 @@ somewhere safe, and remove the test sub-domain.
 ### What the import covers
 
 Member groups, members (with passwords, groups, titles, signatures,
-avatars, bans and birthdays), forums and permissions, topics, posts,
-attachments, private messages, calendar events, emoticons and members'
-topic follows (with their email frequency), plus the
+avatars, bans and birthdays), forums and permissions, topics, posts, polls,
+attachments, private messages, calendar events, emoticons, reactions,
+members' topic follows (with their email frequency) and read markers, this
+year's donations from IPB's third-party "donate" app (if installed), plus the
 optional add-ons: Pages content, the Gallery and Downloads. Clubs are not
 imported. Old IPB links redirect to the new pages. See the README for details.
 
@@ -722,6 +726,27 @@ block is hidden when there's none for them.
 
 To let a group show another quote with the block's ↻ button, tick *Can
 refresh MOTD* on the group (**Accounts > Member groups**). Admins always see it.
+
+## Quote and joke of the day
+
+Sidebar blocks of kind *Quote of the day* and *Joke of the day* (**Site pages
+> Sidebar blocks**) show one each day from the list under **Quote and joke of
+the day > Quotes and jokes**. The list starts with Djangora's own collection.
+
+- **Add your own:** *Import from text* takes one per line, `setup | punchline`
+  for jokes and `quote | who said it` for quotes (or a .txt file in that
+  layout). Lines already in the list are skipped.
+- **More dad jokes:** *Copy dad jokes from icanhazdadjoke.com* copies the few
+  hundred jokes on that free site (no key needed; each links back to it). The
+  site states no licence for its jokes, so this is left to you. From the shell:
+  `python manage.py daily_jokes --icanhazdadjoke`. `--bundled` adds back any
+  of the bundled collection you deleted.
+- **Post it to the forum:** add a rule under **Daily posts**: a new topic each
+  day in a forum, or a reply each day in one topic, posted as a member you
+  pick (a bot account works well) at the hour you set. It runs from the hourly
+  digest job (`./scripts/send-digests.sh`, which now also runs
+  `manage.py post_daily`), so set that job up if you haven't. The *Post
+  today's now* action posts at once.
 
 ## Changing the banner
 

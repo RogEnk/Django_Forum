@@ -87,7 +87,7 @@ class CampaignAdministrationTests(TestCase):
 
 class SandboxProgressPreviewTests(TestCase):
     def setUp(self):
-        self.settings = DonationSettings.objects.create(sandbox_checkout_enabled=True)
+        self.settings = DonationSettings.objects.create(checkout_enabled=True)
         self.year = timezone.localdate().year
         self.current = Campaign.objects.create(year=self.year, target_usd=Decimal("100.00"))
         Campaign.objects.create(year=self.year - 1, target_usd=Decimal("75.00"))
@@ -148,12 +148,12 @@ class SandboxProgressPreviewTests(TestCase):
         self.current.save(update_fields=["year"])
         self.client.force_login(self.staff)
         self.assertContains(self.client.get(reverse("forums:index")), "No target configured for this year.")
-        self.settings.sandbox_checkout_enabled = False
-        self.settings.save(update_fields=["sandbox_checkout_enabled"])
+        self.settings.checkout_enabled = False
+        self.settings.save(update_fields=["checkout_enabled"])
         self.assertNotContains(self.client.get(reverse("forums:index")), "Donate in sandbox")
         self.assertNotContains(self.client.get(reverse("donations:index")), "sandbox staff preview")
-        self.settings.sandbox_checkout_enabled = True
+        self.settings.checkout_enabled = True
         self.settings.mode = DonationSettings.LIVE
-        self.settings.save(update_fields=["sandbox_checkout_enabled", "mode"])
+        self.settings.save(update_fields=["checkout_enabled", "mode"])
         self.assertNotContains(self.client.get(reverse("forums:index")), "Donate in sandbox")
         self.assertNotContains(self.client.get(reverse("donations:index")), "sandbox staff preview")

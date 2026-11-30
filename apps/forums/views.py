@@ -15,7 +15,8 @@ from django.utils import timezone
 from apps.accounts import ranks
 from apps.addons.models import Addon
 from apps.chat.models import Emoticon
-from apps.donations.models import Campaign
+from apps.daily import services as daily
+from apps.donations.models import Campaign, DonationSettings
 from apps.donations.supporters import supporter_ids
 from apps.gallery.permissions import visible_images
 from apps.pages import motd
@@ -57,8 +58,14 @@ def sidebar_blocks(user):
         elif block.kind == SidebarBlock.MOTD:
             block.quote = motd.quote_for(user, today)
             block.can_refresh = block.quote is not None and motd.can_refresh(user)
-    # A message of the day with nothing this visitor may read is left out.
-    return [b for b in blocks if b.kind != SidebarBlock.MOTD or b.quote]
+        elif block.kind in SidebarBlock.DAILY:
+            block.item = daily.pick_for(SidebarBlock.DAILY[block.kind], today)
+            block.can_refresh = block.item is not None and motd.can_refresh(user)
+    # A message of the day with nothing this visitor may read is left out, and so is an empty daily block.
+    return [
+        b for b in blocks
+        if (b.kind != SidebarBlock.MOTD or b.quote) and (b.kind not in SidebarBlock.DAILY or b.item)
+    ]
 
 
 def index(request):
@@ -89,9 +96,11 @@ def index(request):
             # Set by chatbox.js when the emoticon panel is opened or closed.
             "smileys_open": request.COOKIES.get("chat_smileys") == "open",
             "sidebar_blocks": sidebar_blocks(request.user),
+            # Sandbox progress is a staff preview; live progress is for everyone.
             "donation_campaign": (
                 Campaign.objects.filter(year=timezone.localdate().year).first()
-                if request.user.is_active and request.user.is_staff else None
+                if DonationSettings.objects.filter(mode=DonationSettings.LIVE, checkout_enabled=True).exists()
+                or request.user.is_active and request.user.is_staff else None
             ),
         },
     )

@@ -12,7 +12,8 @@ links. Skip this page if you're starting a new forum.
 | Member groups | Groups with their names, admin and moderator flags |
 | Members | Accounts with passwords, primary and secondary groups, titles, signatures, avatars, bans, birthdays and the IPB About Me profile field when present |
 | Forums and categories | The same tree, with each group's forum permissions |
-| Topics and posts | Pinned, locked and hidden states, attachments, embedded images and emoticons |
+| Topics and posts | Pinned, locked and hidden states, quotes, attachments, embedded images and emoticons |
+| Polls | Each topic's poll with its questions, choices and votes (votes by members who weren't imported still count in the totals) |
 | Private messages | Conversations and their participants |
 | Reactions | Reactions on posts and their reputation values (old "+1" reputation becomes Like, "-1" a negative reaction such as Dislike) |
 | Topic follows | Follows with each member's email frequency, and who turned off new message emails |

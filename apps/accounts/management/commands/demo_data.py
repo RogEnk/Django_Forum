@@ -18,7 +18,9 @@ from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,7 +33,12 @@ from apps.forums.services import create_reply, create_topic, recount_forum, reco
 from apps.gallery import models as gal
 from apps.gallery.services import make_thumbnail
 from apps.messaging.services import add_message, start_conversation
+from apps.daily import services as daily_services
+from apps.daily.models import JOKE, DailyPost
 from apps.pages.models import Banner, MotdQuote, Page, SidebarBlock
+from apps.polls import services as polls
+from apps.reports import services as reports
+from apps.reports.models import Report
 
 User = get_user_model()
 rng = random.Random(7)
@@ -57,6 +64,7 @@ FORUMS = [
         ("General chat", "Anything and everything.", None),
         ("Aircraft and kit", "Joysticks, pedals, headsets and the planes we fly.", None),
         ("Help desk", "Stuck with something? Ask here.", None),
+        ("Joke of the day", "A new dad joke every morning, posted by the forum.", None),
     ]),
     ("Staff room", None, [
         ("Moderators' lounge", "Only staff can see this forum.", {"Guests": None, "Members": None}),
@@ -283,7 +291,9 @@ class Command(BaseCommand):
             self.reactions(posts, users)
             self.messages(users)
             self.chat(users)
+            self.poll_quote_and_reports(forums, users)
             self.site(groups, posts)
+            self.daily(forums, users)
             self.events(users)
             self.downloads(groups, users)
         # Noto Emoji smileys for the chatbox picker and posts.
@@ -422,6 +432,42 @@ class Command(BaseCommand):
             ChatMessage.objects.create(user=users[name], username=name, content=text,
                                        created_at=self.ago(minutes=(len(CHAT) - i) * 6))
 
+    def poll_quote_and_reports(self, forums, users):
+        """A topic with a poll, a reply that quotes another post, and two reports for the queue."""
+        topic = create_topic(forums["Mission planning"], users["Nightjar"], "Next group flight: pick a night",
+                             P("Let's find the night that suits most of us. Vote below, and change your mind any time."))
+        poll = polls.save_poll(topic, {"title": "Next group flight", "public_votes": False, "questions": [
+            {"text": "Which night suits you?", "multiple": False, "choices": ["Friday", "Saturday", "Sunday"]},
+            {"text": "What would you like to fly?", "multiple": True,
+             "choices": ["Warbirds", "Bush planes", "Airliners", "Helicopters"]},
+        ]})
+        nights, types = [list(q.choices.all()) for q in poll.questions.all()]
+        for name, night, picks in (("Kestrel", 1, [0, 1]), ("Pathfinder", 1, [1]), ("Wingnut", 0, [0, 3]),
+                                   ("Skylark", 2, [1, 2]), ("Corsair", 1, [0]), ("Halfpenny", 1, [2])):
+            q1, q2 = poll.questions.all()
+            polls.vote(poll, users[name], {q1.pk: [nights[night].pk], q2.pk: [types[i].pk for i in picks]})
+
+        create_reply(topic, users["Skylark"], str(format_html(
+            '<p>Saturday for me. <a href="{}">@Bluebird</a>, will you fly lead again?</p>',
+            reverse("accounts:profile_short", args=[users["Bluebird"].pk]),
+        )))
+
+        joystick = Topic.objects.get(title="Best budget joystick in 2026?")
+        quoted = joystick.posts.order_by("created_at")[1]
+        create_reply(joystick, users["Bluebird"], str(format_html(
+            '<blockquote class="ipsQuote" data-ipsquote="" data-ipsquote-contentapp="forums" '
+            'data-ipsquote-contentcommentid="{}" data-ipsquote-timestamp="{}" data-ipsquote-userid="{}" '
+            'data-ipsquote-username="{}"><div class="ipsQuote_contents">{}</div></blockquote>',
+            quoted.pk, int(quoted.created_at.timestamp()), quoted.author_id, quoted.author.username,
+            mark_safe(quoted.content),
+        )) + P("Thanks, I'll look for hall-effect then. Ordered one this morning!"))
+
+        airfields = Topic.objects.get(title="Favorite virtual airfields").posts.order_by("created_at")[2]
+        reports.file_report(users["Skylark"], Report.POST, airfields, "off_topic",
+                            "This reads like a joke reply, could it move to the lounge?")
+        line = ChatMessage.objects.order_by("-created_at").first()
+        reports.file_report(users["Pathfinder"], Report.CHAT, line, "spam")
+
     def site(self, groups, posts):
         Banner.objects.create(image=banner(), alt_text="Skyline Flyers", is_active=True)
         Page.objects.create(
@@ -430,10 +476,12 @@ class Command(BaseCommand):
             + P("Join the chat on the forums, browse the gallery, or grab a mission file from the downloads."),
         )
         SidebarBlock.objects.create(title="Message of the day", kind=SidebarBlock.MOTD, position=0)
-        SidebarBlock.objects.create(title="Birthdays today", kind=SidebarBlock.BIRTHDAYS_TODAY, position=1)
-        SidebarBlock.objects.create(title="Upcoming events", kind=SidebarBlock.UPCOMING_EVENTS, position=2)
+        SidebarBlock.objects.create(title="Joke of the day", kind=SidebarBlock.JOKE_OF_DAY, position=1)
+        SidebarBlock.objects.create(title="Quote of the day", kind=SidebarBlock.QUOTE_OF_DAY, position=2)
+        SidebarBlock.objects.create(title="Birthdays today", kind=SidebarBlock.BIRTHDAYS_TODAY, position=3)
+        SidebarBlock.objects.create(title="Upcoming events", kind=SidebarBlock.UPCOMING_EVENTS, position=4)
         SidebarBlock.objects.create(
-            title="Voice server", kind=SidebarBlock.HTML, position=3,
+            title="Voice server", kind=SidebarBlock.HTML, position=5,
             html='<p style="margin:0">12 pilots online<br><small>Join us on the voice server '
                  'during flights.</small></p>')
         for post in posts:
@@ -442,6 +490,11 @@ class Command(BaseCommand):
                 MotdQuote.objects.get_or_create(
                     post=post, defaults={"text": text.replace("<p>", "").replace("</p>", ""),
                                          "author_name": post.author.username, "laughs": 3})
+
+    def daily(self, forums, users):
+        """A joke posted to its own forum each morning, as the forum's admin."""
+        rule = DailyPost.objects.create(kind=JOKE, forum=forums["Joke of the day"], poster=users["Kestrel"], hour=7)
+        daily_services.post(rule)
 
     def events(self, users):
         base = self.now.replace(hour=20, minute=0, second=0, microsecond=0)

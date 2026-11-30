@@ -8,7 +8,7 @@ from urllib.request import Request
 from django.test import SimpleTestCase
 
 from apps.donations.models import DonationSettings
-from apps.donations.paypal import PayPalError, SandboxPayPal, _response, verified_capture, verified_refund
+from apps.donations.paypal import PayPalError, PayPal, _response, verified_capture, verified_refund
 
 
 def completed_order():
@@ -40,11 +40,13 @@ class PayPalClientTests(SimpleTestCase):
     def paypal_client(self, mode=DonationSettings.SANDBOX):
         config = DonationSettings(mode=mode, client_id="client", encrypted_secret=b"encrypted", webhook_id="hook")
         with patch("apps.donations.paypal.decrypt", return_value="secret"):
-            return SandboxPayPal(config)
+            return PayPal(config)
 
-    def test_live_environment_is_never_used(self):
+    def test_each_environment_uses_its_own_api(self):
+        self.assertEqual(self.paypal_client().base_url, "https://api-m.sandbox.paypal.com")
+        self.assertEqual(self.paypal_client(mode=DonationSettings.LIVE).base_url, "https://api-m.paypal.com")
         with self.assertRaises(PayPalError):
-            self.paypal_client(mode=DonationSettings.LIVE)
+            self.paypal_client(mode="other")
 
     def test_transport_rejects_redirects_without_disclosing_response_body(self):
         error = HTTPError("https://api-m.sandbox.paypal.com/test", 302, "redirect", {}, BytesIO(b"secret"))

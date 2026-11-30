@@ -3,6 +3,7 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from django.utils.html import format_html, format_html_join
 
+from . import privacy
 from .models import MemberGroup, Rank, RankSet, ReputationLevel, User
 
 
@@ -24,6 +25,15 @@ class UserAdmin(BaseUserAdmin):
         ("Notifications", {"fields": ("message_emails",)}),
     )
     readonly_fields = ("ipb_id",)
+
+    # Deleting a member here also clears the copies of their name and IP address
+    # kept with their posts and comments, as for a member deleting their own account.
+    def delete_model(self, request, obj):
+        privacy.erase_member(obj)
+
+    def delete_queryset(self, request, queryset):
+        for user in queryset:
+            privacy.erase_member(user)
 
 
 def rank_icon(obj):

@@ -26,6 +26,7 @@ urlpatterns = [
         name="confirm_sent",
     ),
     path("settings/profile/", views.edit_profile, name="edit_profile"),
+    path("settings/delete-account/", views.delete_account, name="delete_account"),
     path("settings/theme/", views.set_theme, name="set_theme"),
     path("settings/passkeys/", passkeys.passkey_list, name="passkeys"),
     path("settings/passkeys/<int:pk>/delete/", passkeys.passkey_delete, name="passkey_delete"),

@@ -67,12 +67,17 @@ class SidebarBlock(models.Model):
     BIRTHDAYS_MONTH = "birthdays_month"
     UPCOMING_EVENTS = "upcoming_events"
     MOTD = "motd"
+    QUOTE_OF_DAY = "quote_of_day"
+    JOKE_OF_DAY = "joke_of_day"
+    DAILY = {QUOTE_OF_DAY: "quote", JOKE_OF_DAY: "joke"}
     KINDS = [
         (HTML, "Your own HTML"),
         (BIRTHDAYS_TODAY, "Birthdays today"),
         (BIRTHDAYS_MONTH, "Birthdays this month"),
         (UPCOMING_EVENTS, "Upcoming events"),
         (MOTD, "Message of the day"),
+        (QUOTE_OF_DAY, "Quote of the day"),
+        (JOKE_OF_DAY, "Joke of the day"),
     ]
 
     title = models.CharField(max_length=100)

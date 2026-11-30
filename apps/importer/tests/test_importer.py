@@ -434,3 +434,54 @@ class PrefixRewriteTests(TestCase):
         self.assertIn('href="/forums/forum/2-y/"', out)
         self.assertIn('src="/forums/media/ipb/a.png"', out)
         self.assertIn('href="/forums/ipb/attachment/9/"', out)
+
+
+class DonationImportTests(TestCase):
+    """This year's donations from IPB's third-party donate app."""
+
+    def setUp(self):
+        from datetime import datetime
+
+        from django.utils import timezone
+
+        php_hash = "$2y$" + bcrypt.hashpw(b"adapass1", bcrypt.gensalt(rounds=4)).decode()[4:]
+        self.source = ipb_fixture.build(php_hash)
+        db = self.source.connection
+        db.executescript("""
+CREATE TABLE ibf_donate_currency (id INTEGER, name TEXT, code TEXT, rate TEXT);
+CREATE TABLE ibf_donate_users (id INTEGER, member_id INTEGER, member_name TEXT, date INTEGER, amount TEXT,
+  currency INTEGER, status INTEGER, anon INTEGER, rate TEXT, txn_id TEXT, goal INTEGER, fees TEXT);
+""")
+        db.execute("INSERT INTO ibf_donate_currency VALUES (1, 'US Dollar', 'USD', '1.00')")
+        db.execute("INSERT INTO ibf_donate_currency VALUES (2, 'Pound', 'GBP', '1.55')")
+        year = timezone.localdate().year
+        this_year = int(timezone.make_aware(datetime(year, 2, 21, 12)).timestamp())
+        last_year = int(timezone.make_aware(datetime(year - 1, 6, 1, 12)).timestamp())
+        rows = [
+            (1, 2, "Alice", this_year, "25.00", 1, 1, 0, "1", "5AF11111111111111", 17, "1.59"),
+            (2, 3, "Bob", this_year, "70.00", 2, 1, 0, "1.55", "8PF22222222222222", 17, "3.46"),
+            (3, 2, "Alice", this_year, "10.00", 1, 1, 1, "1", "9AN33333333333333", 17, "0.50"),
+            (4, 2, "Alice", last_year, "30.00", 1, 1, 0, "1", "1OLD4444444444444", 17, "1.00"),
+            (5, 2, "Alice", this_year, "30.00", 1, 0, 0, "1", "2PEN5555555555555", 17, "1.00"),
+        ]
+        db.executemany("INSERT INTO ibf_donate_users VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        self.importer = Importer(self.source, log=lambda *_: None)
+        self.importer.run(["groups", "members", "donations"])
+
+    def test_imports_this_years_completed_donations(self):
+        from decimal import Decimal
+
+        from apps.donations.models import Payment
+
+        payments = {p.paypal_id: p for p in Payment.objects.all()}
+        self.assertEqual(set(payments), {"5AF11111111111111", "8PF22222222222222", "9AN33333333333333"})
+        usd = payments["5AF11111111111111"]
+        self.assertEqual((usd.environment, usd.source), ("live", "ipb"))
+        self.assertEqual(usd.user.ipb_id, 2)
+        self.assertEqual((usd.gross_usd, usd.fee_usd, usd.net_usd), (Decimal("25.00"), Decimal("1.59"), Decimal("23.41")))
+        # Pounds wait for PayPal's own USD figures before they count.
+        gbp = payments["8PF22222222222222"]
+        self.assertEqual((gbp.gross_usd, gbp.net_usd), (Decimal("108.50"), None))
+        self.assertIsNone(payments["9AN33333333333333"].user)  # anonymous
+        self.importer.run(["donations"])
+        self.assertEqual(Payment.objects.count(), 3)

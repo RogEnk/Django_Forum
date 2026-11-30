@@ -17,7 +17,7 @@ class SandboxCheckoutTests(TestCase):
     def setUp(self):
         self.config = DonationSettings.objects.create(
             pk=1, mode="sandbox", client_id="client", encrypted_secret=b"encrypted",
-            webhook_id="hook", sandbox_checkout_enabled=True,
+            webhook_id="hook", checkout_enabled=True,
         )
         self.campaign = Campaign.objects.create(year=timezone.localdate().year, target_usd=Decimal("100.00"))
         self.index = reverse("donations:index")
@@ -32,7 +32,7 @@ class SandboxCheckoutTests(TestCase):
         paypal.create_order.return_value = {
             "id": "ORDER-1", "links": [{"rel": "payer-action", "href": "https://www.sandbox.paypal.com/checkoutnow"}],
         }
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             return self.client.post(reverse("donations:start", args=[order.pk]), secure=True)
 
     def capture(self, order):
@@ -49,7 +49,7 @@ class SandboxCheckoutTests(TestCase):
             }]}}],
         }
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_guest_checkout_uses_server_values_and_captures_once(self, factory):
         order = self.prepare(user="999", amount_usd="10.00")
         self.assertIsNone(order.user)
@@ -80,13 +80,13 @@ class SandboxCheckoutTests(TestCase):
         self.assertEqual(Client().get(reverse("donations:review", args=[linked.pk]), secure=True).status_code, 403)
 
     def test_disabled_checkout_and_untrusted_approval_link_are_rejected(self):
-        self.config.sandbox_checkout_enabled = False
-        self.config.save(update_fields=["sandbox_checkout_enabled"])
+        self.config.checkout_enabled = False
+        self.config.save(update_fields=["checkout_enabled"])
         self.assertEqual(self.client.post(self.index, {"amount_usd": "10"}, secure=True).status_code, 403)
-        self.config.sandbox_checkout_enabled = True
-        self.config.save(update_fields=["sandbox_checkout_enabled"])
+        self.config.checkout_enabled = True
+        self.config.save(update_fields=["checkout_enabled"])
         order = self.prepare()
-        with patch("apps.donations.checkout.sandbox_client") as factory:
+        with patch("apps.donations.checkout.paypal_client") as factory:
             factory.return_value.create_order.return_value = {
                 "id": "ORDER-1", "links": [{"rel": "approve", "href": "https://paypal.com.evil.invalid/"}],
             }
@@ -101,7 +101,7 @@ class SandboxCheckoutTests(TestCase):
             self.assertContains(response, "not available")
         self.assertFalse(DonationOrder.objects.exists())
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_signed_webhooks_are_idempotent_and_refunds_never_inflate_progress(self, factory):
         order = self.prepare()
         paypal = factory.return_value
@@ -147,7 +147,7 @@ class SandboxCheckoutTests(TestCase):
         paypal.verify_webhook.side_effect = PayPalError("unavailable")
         self.assertEqual(self.client.post(webhook, payload, content_type="application/json").status_code, 503)
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_out_of_order_financial_event_withholds_progress_until_retry(self, factory):
         order = self.prepare()
         paypal = factory.return_value
@@ -163,7 +163,7 @@ class SandboxCheckoutTests(TestCase):
         self.assertEqual(self.client.post(url, payload, content_type="application/json").status_code, 204)
         self.assertEqual(self.campaign.net_usd, Decimal("9.50"))
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_refund_without_event_capture_id_uses_verified_refund_link(self, factory):
         order = self.prepare()
         paypal = factory.return_value
@@ -189,7 +189,7 @@ class SandboxCheckoutTests(TestCase):
         self.assertEqual(PaymentAdjustment.objects.count(), 1)
         self.assertEqual(self.campaign.net_usd, Decimal("7.50"))
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_refund_without_trusted_capture_link_withholds_progress(self, factory):
         paypal = factory.return_value
         paypal.get_refund.return_value = {
@@ -202,7 +202,7 @@ class SandboxCheckoutTests(TestCase):
         self.assertIsNone(self.campaign.net_usd)
         self.assertFalse(PaymentAdjustment.objects.exists())
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_refund_event_capture_must_match_refund_detail(self, factory):
         paypal = factory.return_value
         paypal.get_refund.return_value = {

@@ -131,3 +131,32 @@ class ProfileForm(forms.ModelForm):
 
     def clean_about_me(self):
         return sanitize(self.cleaned_data["about_me"])
+
+
+class DeleteAccountForm(forms.Form):
+    """Confirms a member really means to delete their account: their password, or their name if they have none."""
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        if user.has_usable_password():
+            self.fields["password"] = forms.CharField(
+                label="Your password", strip=False,
+                widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+            )
+        else:
+            self.fields["confirm_name"] = forms.CharField(
+                label=f'Type your member name, "{user.username}", to confirm',
+            )
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise forms.ValidationError("That isn't your password.")
+        return password
+
+    def clean_confirm_name(self):
+        name = self.cleaned_data["confirm_name"].strip()
+        if name.casefold() != self.user.username.casefold():
+            raise forms.ValidationError("That isn't your member name.")
+        return name

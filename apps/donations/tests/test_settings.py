@@ -70,17 +70,17 @@ class DonationSettingsTests(TestCase):
                                   (subscriptions_url, "Subscriptions")):
                 self.assertContains(response, f'href="{target}">{label}</a>')
 
-    def test_sandbox_connection_test_is_protected_and_reports_failure(self):
-        url = reverse("donations:test_sandbox")
+    def test_connection_test_is_protected_and_reports_failure(self):
+        url = reverse("donations:test_connection")
         self.assertRedirects(self.client.post(url, secure=True), reverse("donations:access"),
                              fetch_redirect_response=False)
         self.verify_session()
         DonationSettings.objects.create(pk=1)
-        with patch("apps.donations.views.SandboxPayPal", side_effect=PayPalError("not configured")):
+        with patch("apps.donations.views.PayPal", side_effect=PayPalError("not configured")):
             response = self.client.post(url, secure=True)
         self.assertRedirects(response, self.url, fetch_redirect_response=False)
-        self.assertContains(self.client.get(self.url, secure=True), "PayPal sandbox connection failed")
-        with patch("apps.donations.views.SandboxPayPal") as paypal:
+        self.assertContains(self.client.get(self.url, secure=True), "PayPal connection failed")
+        with patch("apps.donations.views.PayPal") as paypal:
             response = self.client.post(url, secure=True)
         paypal.return_value.test_connection.assert_called_once_with()
         self.assertRedirects(response, self.url, fetch_redirect_response=False)

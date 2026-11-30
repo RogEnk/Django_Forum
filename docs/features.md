@@ -6,13 +6,20 @@ of view. The screenshots come from the sample community that
 
 - [Front page](#front-page)
 - [Topics and posts](#topics-and-posts)
+- [Quoting posts](#quoting-posts)
+- [Pictures and files in posts](#pictures-and-files-in-posts)
+- [Polls](#polls)
+- [Moving, merging and splitting](#moving-merging-and-splitting)
 - [Reactions and pop-ups](#reactions-and-pop-ups)
 - [Mentions](#mentions)
+- [Notifications](#notifications)
 - [Ranks and reputation](#ranks-and-reputation)
 - [Unread content](#unread-content)
 - [Following topics by email](#following-topics-by-email)
 - [Private messages](#private-messages)
 - [Realtime chatbox](#realtime-chatbox)
+- [Members page](#members-page)
+- [Reporting content](#reporting-content)
 - [Gallery](#gallery)
 - [Downloads](#downloads)
 - [Calendar and birthdays](#calendar-and-birthdays)
@@ -46,7 +53,9 @@ simply don't appear.
   them on every device; guests' are kept in their browser.
 - Pinned, locked and hidden topics, view and reply counts, and paging.
 - A rich-text editor (bold, lists, quotes, code, links, images) for posts,
-  with file attachments where the member's group may upload.
+  with pictures and files where the member's group may upload (see
+  [Pictures and files in posts](#pictures-and-files-in-posts)).
+- **Quote** and **multi-quote** other posts, and add a **poll** to a topic.
 - Members' avatars, group names (with colours from the group's name prefix
   and suffix), titles, post counts and signatures.
 - Members edit their own posts; an "edited" note records who and when.
@@ -55,12 +64,65 @@ simply don't appear.
 - **Search** across post text and topic titles (PostgreSQL full-text search,
   with a simple fallback on SQLite), limited to what the member may read.
 - **Moderation:** moderators pin, lock, hide, move or delete topics, and hide
-  or delete single posts, right from the topic page. They can also merge two
-  topics, split ticked posts off into a new topic, or move them into another
-  topic. Old links to merged topics and moved posts still lead to them.
+  or delete single posts, right from the topic page, and can merge and split
+  topics (see [below](#moving-merging-and-splitting)).
 
 Who may see, read, start topics, reply, upload and download is set per forum
 and per member group. See [Member groups and permissions](admin-guide.md#member-groups-and-permissions).
+
+## Quoting posts
+
+**Quote** under a post puts it in the reply editor; select some of its text
+first to quote only that part. **+ Multi-quote** collects several posts, from
+any page of the topic, and the bar at the bottom quotes them all at once.
+Quotes show who wrote them and when, with a link back to the original post,
+and the quoted member gets a line in their [notifications](#notifications).
+Quotes in posts imported from IPB look and work the same way.
+
+![A quoted reply, with two more posts picked for a multi-quote](images/quote-multiquote.png)
+
+## Pictures and files in posts
+
+Where a member's group may upload in a forum, they can drag pictures or files
+into the editor, paste them, or use the picture and paperclip buttons. Each
+file is uploaded straight away; pictures appear in the post and other files
+become a download link.
+
+![A picture added to a reply](images/post-upload.png)
+
+- Admins set the largest file (20 MB by default), the file types allowed and
+  the longest side of photos (bigger ones are shrunk to 2000 pixels) in
+  [Site settings](admin-guide.md#site-settings).
+- Files that could run as part of the site, such as `.html`, `.svg` or
+  `.php`, are never accepted, whatever the settings say.
+- File downloads check the forum's *Can download* permission. Uploads that
+  never make it into a post are removed after a day.
+
+## Polls
+
+A topic can have a poll with up to ten questions, each with up to twenty
+choices, and each allowing one answer or several. Add one when starting a
+topic, or later with **+ Add a poll to this topic**. Members vote once and can take their vote
+back while the poll is open; **Show results** lets anyone peek first. Forum
+lists mark topics with a poll.
+
+| | |
+| --- | --- |
+| ![Voting in a poll](images/poll-vote.png) | ![Poll results](images/poll-results.png) |
+
+The topic's starter (until the topic is locked) and moderators can edit,
+close, reopen or delete the poll. A poll can close itself at a set time, and
+can show who picked each choice. Polls come across in the
+[IPB import](importing-from-ipb.md) with their votes.
+
+## Moving, merging and splitting
+
+Moderators tick posts in a topic and choose **Split into new topic** or
+**Move to another topic**, or merge a whole topic into another one. Old links
+to merged topics and moved posts still lead to them, and a topic's poll is
+kept when topics are merged.
+
+![Two posts ticked for splitting](images/split-posts.png)
 
 ## Reactions and pop-ups
 
@@ -83,8 +145,26 @@ picture from the bundled Noto Emoji set.
 
 Type `@` and the start of a member's name in the post editor or chatbox to
 choose a matching member. Mentions link to profiles and give recipients a
-pop-up, immediately or on a later visit; they do not send email. Post
-notifications are limited to members who can read the forum.
+pop-up, immediately or on a later visit, and a line in their notifications;
+they do not send email. Post notifications are limited to members who can
+read the forum.
+
+![Picking a member to mention](images/mention-picker.png)
+
+## Notifications
+
+The bell in the header keeps a history of what happened for the member:
+mentions, quotes of their posts, reactions, replies in topics they follow, new
+private messages, and (for moderators) new reports. The count updates live on
+every open page. Several replies in the same topic share one line ("+2 more"),
+and each line links to the first thing not yet seen.
+
+![The notification bell](images/notifications-bell.png)
+
+**See all notifications** opens the full list, and **Mark all read** clears
+the count. Read lines are kept for 90 days and unread ones for a year; the
+hourly digest job tidies them away. Pop-ups still appear as before: the bell
+is the record of them.
 
 ## Ranks and reputation
 
@@ -100,6 +180,10 @@ to them. A forum can also keep its reputation to itself: reactions there build
 a separate bar, shown only in that forum and marked with its name, and never
 change members' site-wide reputation. That suits a "roast zone" where
 thumbs-down are part of the fun.
+
+![Reputation bars and ranks next to posts](images/ranks-reputation.png)
+
+![The top and bottom reputation levels](images/reputation-crown.png)
 
 Below the member's group is their **rank**, with an icon. Ranks go up with
 post count, and the site uses one **rank theme** at a time:
@@ -130,6 +214,8 @@ topics have a coloured icon (read ones are grey), unread topics are bold with a
 dot that jumps straight to the first unread post, and **Unread content** (under
 Forums, and on the forum index) lists every unread topic across the forums the
 member can read.
+
+![Unread content](images/unread-content.png)
 
 - **Mark forum read** (on a forum, including its subforums) and **Mark all
   read** clear the markers in one click.
@@ -167,6 +253,8 @@ When writing a new message or adding members, member names are suggested
 as you type; pick several, separated by commas. Only members who can receive
 messages are suggested.
 
+![Member names suggested in a new message](images/message-lookup.png)
+
 Members manage their own inbox: tick conversations to **Mark read**,
 **Mark unread** or **Delete** them, or **Delete all** after confirming in a
 pop-up. Deleting only removes a conversation from that member's inbox; the
@@ -198,10 +286,52 @@ stop message emails without signing in.
 
 The chatbox at the top of the front page updates live over a WebSocket, with
 no page reloads. It has a smiley picker (the bundled Noto Emoji, or your own
-images), YouTube links that play in place, and a short delay between
-messages to stop flooding. Moderators delete messages for everyone with one
-click. Which groups may post in it is a setting on each member group, and visitors
-who aren't signed in can read along.
+images), YouTube links that play in place, @mentions, and a short delay between
+messages to stop flooding. The smiley row folds away behind the smiley button
+next to **Send**, and the browser remembers whether it was open.
+
+![The chatbox with its smileys open](images/chat-smileys.png)
+
+Moderators delete messages for everyone with one click, and members can
+report a line to them. Which groups may post in it is a setting on each member
+group, and visitors who aren't signed in can read along.
+
+## Members page
+
+**Members** in the menu lists everyone, with their group, rank, post count,
+join date, last visit and reputation. Search by name (names are suggested as
+you type) and narrow it down by group, when they joined, when they were last
+active and how many posts they have. Sort by name, posts, reputation, join
+date or last activity.
+
+![The Members page](images/members.png)
+
+Which groups may open it is a setting on each member group (*Can see the
+member list*); the sample community hides it from guests.
+
+## Reporting content
+
+Signed-in members can **Report** a post, a private message or a chatbox line
+to the moderators. They pick a reason (spam, abuse, off topic, illegal or
+copyrighted, or something else) and can add a note. Only moderators see
+reports.
+
+![Reporting a post](images/report-dialog.png)
+
+Moderators get a pop-up and a line in their bell, and a **Reports** count in
+the header leads to the queue. Further reports of the same item join the same
+line, so each item appears once.
+
+![The report queue](images/report-queue.png)
+
+Each report keeps a copy of the content as it was when it was reported, so
+moderators can judge it even after it's edited or deleted, and without
+joining a private conversation. From the report they can **Hide** or
+**Delete** the content, **Close** the report, close it with no action, add a
+comment for the other moderators, or reopen it later. Everything done is
+listed on the report.
+
+![A report, with its history and the moderator's buttons](images/report-detail.png)
 
 ## Gallery
 
@@ -264,7 +394,22 @@ MOTD** on any post, and admins edit or retire them. Visitors only ever see
 quotes from posts they're allowed to read. Groups with *Can refresh MOTD*
 get a ↻ button to see another quote.
 
-## Themes
+## Quote and joke of the day
+
+Two more sidebar blocks: a quote of the day and a dad joke of the day. Everyone
+sees the same one all day and a new one comes at midnight, and nothing repeats
+until every item has had its turn. A joke's punchline stays hidden until the
+reader clicks **Tell me**. Groups with *Can refresh MOTD* get the ↻ button
+here too.
+
+![Joke and quote of the day](images/joke-and-quote-of-the-day.png)
+
+Djangora comes with about 125 dad jokes written for it and 100 quotes from
+people long gone (public domain), and admins can switch any off, edit them,
+or paste in their own. The admin can also post each day's joke or quote to the
+forum: a new topic every morning in a chosen forum, or a new reply in one
+running topic.
+
 
 Members choose a theme from the footer, and it follows them on every device
 they sign in on. Visitors' choices are kept in a cookie.
@@ -290,10 +435,21 @@ The admin pages follow the signed-in member's theme too (see
 - Sign in with the member name or the email address, or with a **passkey**
   (fingerprint, face or device PIN). Members add passkeys on their profile's
   Passkeys page; the sign-in page then offers "Sign in with a passkey".
+
+  ![The Passkeys page](images/passkeys.png)
+
 - Sign-up is protected against spam: an emailed confirmation link,
   StopForumSpam lookups, a list of over 10,000 throwaway mail services, a
   hidden trap field and a minimum time to fill in the form. Each check can be
   switched off. See [Spam sign-ups](DEPLOY.md#spam-sign-ups).
+- Members can **delete their account** from their profile, after entering
+  their password (or their member name, if they have no password). Their
+  profile, reactions, votes, follows, notifications and passkeys go, and
+  their name and IP address are cleared from their posts, messages, comments
+  and uploads, which stay and show "Former member". Staff accounts are
+  deleted by another administrator instead.
+- IP addresses saved with posts, messages and comments are cleared after 90
+  days by the hourly job.
 
 ## Sandbox donations
 
@@ -304,6 +460,14 @@ verification. While sandbox checkout is enabled, staff can preview all
 annual targets on the sandbox donation page and the current year in the
 forum sidebar. These are test amounts, not community donations. Members may
 opt in to a clearly labeled sandbox supporter badge.
+
+![The sandbox donation page, with the staff preview of the annual targets](images/donations.png)
+
+The PayPal client secret is stored encrypted and can't be displayed again
+after it's saved, so the settings panel only ever shows the client and webhook
+ids. (The screenshots use made-up ids.)
+
+![Donation settings, after passkey verification](images/donation-settings.png)
 
 See [Donation administration](admin-guide.md#donation-administration) for
 setup, reconciliation and the limitations before any live launch.

@@ -1,9 +1,9 @@
 from .models import DonationSettings
 
 
-def sandbox_donations(request):
+def donations(request):
+    config = DonationSettings.objects.filter(checkout_enabled=True).first()
     return {
-        "sandbox_donations_enabled": DonationSettings.objects.filter(
-            mode=DonationSettings.SANDBOX, sandbox_checkout_enabled=True,
-        ).exists(),
+        "donations_enabled": config is not None,
+        "donations_sandbox": config is not None and config.mode == DonationSettings.SANDBOX,
     }

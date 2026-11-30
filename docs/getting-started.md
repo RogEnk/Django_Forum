@@ -66,7 +66,8 @@ The chatbox and pop-ups work, but only within this one process.
 - four member groups (Guests, Members, Moderators, Administrators) and eight
   members with avatars, titles and signatures;
 - three categories of forums, one of them visible only to staff, with topics,
-  replies and reactions;
+  replies and reactions, a topic with a poll, a quoted reply and an @mention;
+- two open reports (a post and a chat line) in the moderators' queue;
 - private conversations, chatbox messages and a few topic follows;
 - a welcome page, a banner, sidebar blocks and message-of-the-day quotes;
 - calendar events and birthdays (two of them today);
@@ -95,8 +96,22 @@ NODE_PATH=$(npm root -g) node docs/images/capture.js docs/images
 ```
 
 Pass a second argument such as `themes` or `admin,phone` to retake only some
-of them. Run it on a freshly loaded sample forum, since it reacts to a post
-to show the pop-up.
+of them (the groups are `core`, `themes`, `toast`, `member`, `mod`, `admin`,
+`donations` and `phone`). Run it on a freshly loaded sample forum, since it
+reacts to a post to show the pop-up.
+
+The donation screenshots need made-up sandbox settings first, and use a
+virtual passkey. Run this only on the sample forum, after the other groups so
+the "Sandbox donations" link stays out of them:
+
+```sh
+python manage.py shell < docs/images/donation_preview.py
+PYTHON=python NODE_PATH=$(npm root -g) node docs/images/capture.js docs/images donations
+```
+
+`ranks-reputation.png` and `reputation-crown.png` were put together by hand
+from the sample members with higher post counts and reputation, and
+`setup-code.png` comes from a forum started without a `.env`.
 
 ## Running the tests
 

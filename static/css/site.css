@@ -408,6 +408,10 @@ main > form.stacked, main > .narrow, .site-page { background: var(--box); border
 .motd-refresh { flex: none; border: 1px solid var(--line); background: var(--box); color: var(--muted); border-radius: 50%; width: 28px; height: 28px; font-size: 16px; line-height: 1; cursor: pointer; }
 .motd-refresh:hover, .motd-refresh:focus-visible { color: var(--text); border-color: var(--accent); }
 .motd-refresh:disabled { opacity: 0.5; cursor: progress; }
+.daily-joke blockquote { font-style: normal; }
+.daily-punchline { margin-top: 8px; }
+.daily-punchline summary { cursor: pointer; color: var(--link-accent); font-size: 13px; font-weight: 600; width: max-content; }
+.daily-punchline p { margin: 6px 0 0; font-weight: 600; }
 
 /* Theme picker in the footer */
 .theme-picker { display: inline-flex; align-items: center; gap: 6px; margin-left: 16px; }

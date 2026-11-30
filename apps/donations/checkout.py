@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import Campaign, DonationOrder, DonationSettings, Payment, Subscription
-from .paypal import PayPalError, SandboxPayPal, _identifier, approval_link, verified_capture
+from .paypal import PayPalError, PayPal, _identifier, approval_link, verified_capture
 
 
 def session_hash(request, create=False):
@@ -25,13 +25,13 @@ def owns_order(request, order):
         raise PermissionDenied("This donation belongs to another session.")
 
 
-def sandbox_client(order=None, require_enabled=False):
+def paypal_client(order=None, require_enabled=False):
     config = DonationSettings.objects.filter(pk=1).first()
-    if not config or (require_enabled and not config.sandbox_checkout_enabled):
-        raise PayPalError("Sandbox donations are not enabled.", log_reason="sandbox_unavailable")
-    if order is not None and config.client_id != order.client_id:
+    if not config or (require_enabled and not config.checkout_enabled):
+        raise PayPalError("Donations are not enabled.", log_reason="checkout_unavailable")
+    if order is not None and (config.client_id != order.client_id or config.mode != order.environment):
         raise PayPalError("The PayPal account no longer matches this donation.")
-    return SandboxPayPal(config)
+    return PayPal(config)
 
 
 def start_order(order_id, return_url, cancel_url):
@@ -40,10 +40,10 @@ def start_order(order_id, return_url, cancel_url):
         if order.payment_id:
             raise PayPalError("This donation has already been completed.")
         if order.paypal_order_id or order.subscription_id:
-            return approval_link({"links": [{"rel": "approve", "href": order.approval_url}]})
+            return approval_link({"links": [{"rel": "approve", "href": order.approval_url}]}, order.environment)
         if timezone.now() - order.created_at > timedelta(hours=1):
             raise PayPalError("This donation request has expired. Start a new donation.")
-        client = sandbox_client(order, require_enabled=True)
+        client = paypal_client(order, require_enabled=True)
         if order.monthly:
             response = client.create_subscription(
                 order.plan_id, order.amount_usd, str(order.pk), str(order.pk), return_url, cancel_url,
@@ -58,7 +58,7 @@ def start_order(order_id, return_url, cancel_url):
                 order.amount_usd, str(order.pk), str(order.pk), return_url, cancel_url,
             )
             order.paypal_order_id = _identifier(response.get("id"))
-        order.approval_url = approval_link(response)
+        order.approval_url = approval_link(response, order.environment)
         order.save(update_fields=["paypal_order_id", "subscription", "approval_url"])
         return order.approval_url
 
@@ -72,7 +72,7 @@ def complete_order(order_id, capture):
             raise PayPalError("Monthly subscriptions cannot be captured as one-time payments.")
         if not order.paypal_order_id:
             raise PayPalError("This donation has no PayPal order.")
-        client = sandbox_client(order)
+        client = paypal_client(order)
         if capture:
             response = client.capture_order(order.paypal_order_id, f"{order.pk}-capture")
         else:
@@ -83,7 +83,7 @@ def complete_order(order_id, capture):
         payment, created = Payment.objects.get_or_create(
             paypal_id=verified["id"],
             defaults={
-                "campaign": campaign, "user": order.user, "gross_usd": verified["gross_usd"],
+                "campaign": campaign, "user": order.user, "environment": order.environment, "gross_usd": verified["gross_usd"],
                 "fee_usd": verified["fee_usd"], "net_usd": verified["net_usd"],
                 "status": Payment.COMPLETED, "paid_at": verified["paid_at"],
             },

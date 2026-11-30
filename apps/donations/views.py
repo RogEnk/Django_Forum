@@ -20,7 +20,7 @@ from webauthn.helpers.exceptions import WebAuthnException
 from . import passkeys
 from .forms import CampaignForm, DonationSettingsForm, SubscriptionHistoryForm
 from .models import Campaign, DonationPasskey, DonationSettings, Payment, Subscription, WebhookIssue
-from .paypal import PayPalError, SandboxPayPal
+from .paypal import PayPalError, PayPal
 from .secrets import encrypt
 from . import subscriptions
 
@@ -143,7 +143,13 @@ def settings_panel(request):
                 log.error("Donation settings could not be saved: the encryption key is unavailable.")
                 form.add_error(None, "The donations encryption key is unavailable. Ask the server operator for help.")
                 return render(request, "donations/settings.html", {"form": form}, status=503)
-        config.save()
+        with transaction.atomic():
+            if original_mode == DonationSettings.SANDBOX and config.mode == DonationSettings.LIVE:
+                # Open issues about sandbox test money must not hide live progress.
+                closed = WebhookIssue.objects.filter(resolved_at__isnull=True).update(resolved_at=timezone.now())
+                config.financial_review_required = False
+                log.info("Switched donations to live; closed %s sandbox webhook issue(s)", closed)
+            config.save()
         log.info("Donation settings changed by user_id=%s", request.user.pk)
         return render(request, "donations/settings.html", {
             "form": DonationSettingsForm(instance=config), "saved": True,
@@ -155,18 +161,21 @@ def settings_panel(request):
 @never_cache
 @passkeys.require_verified
 @require_POST
-def test_sandbox_connection(request):
+def test_connection(request):
     config = DonationSettings.objects.filter(pk=1).first()
     try:
         if config is None:
-            raise PayPalError("PayPal sandbox credentials are not configured.")
-        SandboxPayPal(config).test_connection()
+            raise PayPalError("PayPal credentials are not configured.")
+        PayPal(config).test_connection()
     except PayPalError:
-        log.warning("PayPal sandbox connection test failed for user_id=%s", request.user.pk)
-        messages.error(request, "PayPal sandbox connection failed. Check the credentials and server key.")
+        log.warning("PayPal connection test failed for user_id=%s", request.user.pk)
+        messages.error(request, "PayPal connection failed. Check the credentials and server key.")
     else:
-        log.info("PayPal sandbox connection test succeeded for user_id=%s", request.user.pk)
-        messages.success(request, "PayPal sandbox authentication succeeded. Checkout and webhooks have not been tested.")
+        log.info("PayPal %s connection test succeeded for user_id=%s", config.mode, request.user.pk)
+        messages.success(
+            request, f"PayPal {config.get_mode_display().lower()} authentication succeeded. "
+            "Checkout and webhooks have not been tested.",
+        )
     return redirect("donations:settings")
 
 

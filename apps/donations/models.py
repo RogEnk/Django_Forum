@@ -45,7 +45,7 @@ class DonationSettings(models.Model):
     fee_coverage_enabled = models.BooleanField(default=False)
     fee_rate = models.DecimalField(max_digits=7, decimal_places=6, null=True, blank=True)
     fee_fixed_usd = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
-    sandbox_checkout_enabled = models.BooleanField(default=False)
+    checkout_enabled = models.BooleanField(default=False, verbose_name="Donations checkout enabled")
     monthly_plan_id = models.CharField(max_length=100, blank=True)
     monthly_presets = models.CharField(max_length=100, default="5.00, 10.00, 25.00", blank=True)
     financial_review_required = models.BooleanField(default=False, editable=False)
@@ -76,6 +76,19 @@ class Campaign(models.Model):
     @property
     def sandbox_net_usd(self):
         return self._net_usd(environment=DonationSettings.SANDBOX)
+
+    @property
+    def live_net_usd(self):
+        return self._net_usd(environment=DonationSettings.LIVE)
+
+    @property
+    def mode_net_usd(self):
+        """Progress in the environment the donations page is using now.
+
+        Sandbox test money never counts towards live progress.
+        """
+        config = DonationSettings.objects.filter(pk=1).first()
+        return self._net_usd(environment=config.mode if config else DonationSettings.SANDBOX)
 
     def _net_usd(self, environment=None):
         if DonationSettings.objects.filter(financial_review_required=True).exists():
@@ -136,8 +149,20 @@ class Payment(models.Model):
     subscription = models.ForeignKey(
         Subscription, on_delete=models.PROTECT, null=True, blank=True, related_name="payments",
     )
+    CHECKOUT = "checkout"
+    IPB = "ipb"
+    PAYPAL_HISTORY = "paypal_history"
+    SOURCES = [
+        (CHECKOUT, "Donations page"), (IPB, "Imported from IPB"),
+        (PAYPAL_HISTORY, "Imported from PayPal history"),
+    ]
+
     paypal_id = models.CharField(max_length=100, unique=True)
     environment = models.CharField(max_length=10, choices=DonationSettings.MODES, default=DonationSettings.SANDBOX)
+    source = models.CharField(max_length=20, choices=SOURCES, default=CHECKOUT)
+    # For imported payments: the PayPal subscription (profile) ID they belong
+    # to, when they came from a subscription this forum didn't create.
+    paypal_subscription_id = models.CharField(max_length=100, blank=True)
     gross_usd = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     fee_usd = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     net_usd = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -176,6 +201,7 @@ class DonationOrder(models.Model):
     approval_url = models.URLField(max_length=2048, blank=True)
     payment = models.OneToOneField(Payment, on_delete=models.PROTECT, null=True, blank=True)
     client_id = models.CharField(max_length=255)
+    environment = models.CharField(max_length=10, choices=DonationSettings.MODES, default=DonationSettings.SANDBOX)
     monthly = models.BooleanField(default=False)
     plan_id = models.CharField(max_length=100, blank=True)
     subscription = models.OneToOneField(Subscription, on_delete=models.PROTECT, null=True, blank=True)

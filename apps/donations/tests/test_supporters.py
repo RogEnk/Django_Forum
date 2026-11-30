@@ -12,7 +12,7 @@ from apps.forums.models import Forum, ForumPermission, Post, Topic
 
 class SupporterBadgeTests(TestCase):
     def setUp(self):
-        DonationSettings.objects.create(pk=1, sandbox_checkout_enabled=True)
+        DonationSettings.objects.create(pk=1, checkout_enabled=True)
         guest = MemberGroup.objects.create(name="Guests", is_guest_group=True)
         forum = Forum.objects.create(name="Forum")
         ForumPermission.objects.create(forum=forum, group=guest)

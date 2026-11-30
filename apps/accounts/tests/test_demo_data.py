@@ -12,6 +12,8 @@ from apps.downloads.models import File
 from apps.forums.models import Forum, Post, Topic
 from apps.gallery.models import Image
 from apps.messaging.models import Conversation
+from apps.polls.models import Poll
+from apps.reports.models import Report
 
 
 class DemoDataTests(TestCase):
@@ -30,6 +32,11 @@ class DemoDataTests(TestCase):
         self.assertEqual(self.client.get("/").status_code, 200)
         # The staff-only forum is hidden from visitors.
         self.assertNotContains(self.client.get("/"), "Moderators&#x27; lounge")
+        # A poll with votes, a quoted reply and two reports for the screenshots.
+        poll = Poll.objects.get(topic__title="Next group flight: pick a night")
+        self.assertEqual(poll.voters.count(), 6)
+        self.assertTrue(Post.objects.filter(content__contains="data-ipsquote-username").exists())
+        self.assertEqual(Report.objects.filter(status=Report.OPEN).count(), 2)
 
     def test_expanded_demo_shows_local_gallery_media_and_video(self):
         with override_settings(MEDIA_ROOT=self.media):

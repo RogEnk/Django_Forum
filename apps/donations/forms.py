@@ -30,7 +30,7 @@ class DonationSettingsForm(forms.ModelForm):
 
     class Meta:
         model = DonationSettings
-        fields = ("mode", "client_id", "client_secret", "webhook_id", "sandbox_checkout_enabled",
+        fields = ("mode", "client_id", "client_secret", "webhook_id", "checkout_enabled",
                   "monthly_plan_id", "monthly_presets",
                   "fee_coverage_enabled", "fee_rate", "fee_fixed_usd")
         help_texts = {
@@ -43,19 +43,34 @@ class DonationSettingsForm(forms.ModelForm):
             rate, fixed = data.get("fee_rate"), data.get("fee_fixed_usd")
             if rate is None or fixed is None or rate < 0 or rate >= 1 or fixed < 0:
                 raise forms.ValidationError("Provide a valid fee rate and nonnegative fixed fee before enabling fee coverage.")
-        if self.instance.pk and data.get("mode") != self.instance.mode and not data.get("client_secret"):
-            raise forms.ValidationError("Enter the corresponding PayPal secret when changing environments.")
-        if DonationOrder.objects.exists() and (
-            data.get("mode") != self.instance.mode or data.get("client_id") != self.instance.client_id
-        ):
-            raise forms.ValidationError("The PayPal account cannot be changed while sandbox donation history exists.")
-        if data.get("sandbox_checkout_enabled"):
-            if data.get("mode") != DonationSettings.SANDBOX:
-                raise forms.ValidationError("Sandbox checkout requires sandbox mode.")
+        mode = data.get("mode")
+        changing_mode = bool(self.instance.pk) and mode != self.instance.mode
+        if changing_mode:
+            if not data.get("client_secret"):
+                raise forms.ValidationError("Enter the corresponding PayPal secret when changing environments.")
+            if mode == DonationSettings.SANDBOX and DonationOrder.objects.filter(
+                environment=DonationSettings.LIVE,
+            ).exists():
+                raise forms.ValidationError("Live donations have been made, so the sandbox can no longer be used.")
+            if data.get("client_id") == self.instance.client_id:
+                raise forms.ValidationError("Enter the client ID of the PayPal app for the new environment.")
+            if data.get("webhook_id") and data.get("webhook_id") == self.instance.webhook_id:
+                raise forms.ValidationError("Enter the webhook ID registered in the new environment.")
+            if data.get("monthly_plan_id") and data.get("monthly_plan_id") == self.instance.monthly_plan_id:
+                raise forms.ValidationError("Sandbox and live plans differ: enter the new environment's plan ID, or leave it blank.")
+            if data.get("checkout_enabled"):
+                raise forms.ValidationError(
+                    "Save the new environment with checkout off first, test the connection, then turn checkout on."
+                )
+        elif data.get("client_id") != self.instance.client_id and DonationOrder.objects.filter(
+            environment=self.instance.mode,
+        ).exists():
+            raise forms.ValidationError("The PayPal account cannot be changed while donation history exists.")
+        if data.get("checkout_enabled"):
             if not data.get("client_id") or not data.get("webhook_id") or (
                 not data.get("client_secret") and not self.instance.encrypted_secret
             ):
-                raise forms.ValidationError("Configure sandbox credentials and a webhook ID before enabling checkout.")
+                raise forms.ValidationError("Configure PayPal credentials and a webhook ID before enabling checkout.")
         return data
 
     def clean_monthly_presets(self):

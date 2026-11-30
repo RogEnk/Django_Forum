@@ -20,7 +20,7 @@ class SandboxSubscriptionTests(TestCase):
         self.client.force_login(self.user)
         DonationSettings.objects.create(
             pk=1, mode="sandbox", client_id="client", encrypted_secret=b"encrypted",
-            webhook_id="hook", sandbox_checkout_enabled=True, monthly_plan_id="P-TEST",
+            webhook_id="hook", checkout_enabled=True, monthly_plan_id="P-TEST",
         )
         self.campaign = Campaign.objects.create(year=timezone.localdate().year, target_usd=Decimal("100.00"))
 
@@ -33,7 +33,7 @@ class SandboxSubscriptionTests(TestCase):
         paypal.create_subscription.return_value = {
             "id": "I-TEST", "links": [{"rel": "approve", "href": "https://www.sandbox.paypal.com/checkoutnow"}],
         }
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             self.assertEqual(self.client.post(reverse("donations:start", args=[order.pk]), secure=True).status_code, 302)
         order.refresh_from_db()
         return order
@@ -57,13 +57,13 @@ class SandboxSubscriptionTests(TestCase):
             },
         }
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_monthly_status_is_not_revenue_and_transaction_is_idempotent(self, factory):
         paypal = factory.return_value
         order = self.start_subscription(paypal)
         self.assertEqual(order.subscription.user, self.user)
         paypal.get_subscription.return_value = self.subscription_response(order)
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             self.assertEqual(self.client.post(reverse("donations:complete", args=[order.pk]), secure=True).status_code, 302)
         order.subscription.refresh_from_db()
         self.assertEqual(order.subscription.status, "active")
@@ -71,21 +71,21 @@ class SandboxSubscriptionTests(TestCase):
         transaction = self.transaction()
         paypal.subscription_transactions.return_value = {"transactions": [transaction], "total_pages": 1}
         now = timezone.now()
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             subscriptions.reconcile(order.subscription.pk, now - timedelta(days=1), now + timedelta(days=1))
             subscriptions.reconcile(order.subscription.pk, now - timedelta(days=1), now + timedelta(days=1))
         self.assertEqual(Payment.objects.count(), 1)
         self.assertEqual(self.campaign.net_usd, Decimal("12.00"))
         self.assertEqual(Payment.objects.get().user, self.user)
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_mismatch_and_incomplete_history_fail_without_counting(self, factory):
         paypal = factory.return_value
         order = self.start_subscription(paypal)
         response = self.subscription_response(order)
         response["plan"]["billing_cycles"][0]["pricing_scheme"]["fixed_price"]["value"] = "99.00"
         paypal.get_subscription.return_value = response
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             with self.assertRaises(PayPalError):
                 subscriptions.refresh(order.pk)
             paypal.subscription_transactions.return_value = {"transactions": [self.transaction()], "total_pages": 2}
@@ -93,7 +93,7 @@ class SandboxSubscriptionTests(TestCase):
                 subscriptions.reconcile(order.subscription.pk, timezone.now() - timedelta(days=1), timezone.now())
         self.assertFalse(Payment.objects.exists())
 
-    @patch("apps.donations.checkout.sandbox_client")
+    @patch("apps.donations.checkout.paypal_client")
     def test_sale_webhook_requires_verified_history_and_handles_partial_refund(self, factory):
         paypal = factory.return_value
         order = self.start_subscription(paypal)
@@ -115,7 +115,7 @@ class SandboxSubscriptionTests(TestCase):
         self.assertEqual(self.campaign.net_usd, Decimal("0.00"))
         transaction["status"] = "PARTIALLY_REFUNDED"
         now = timezone.now()
-        with patch("apps.donations.checkout.sandbox_client", return_value=paypal):
+        with patch("apps.donations.checkout.paypal_client", return_value=paypal):
             subscriptions.reconcile(order.subscription.pk, now - timedelta(days=1), now + timedelta(days=1))
         self.assertEqual(self.campaign.net_usd, Decimal("0.00"))
 

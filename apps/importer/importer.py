@@ -9,6 +9,7 @@ already exist are updated and new ones are added.
 """
 
 import json
+from decimal import Decimal
 import re
 import shutil
 from collections import defaultdict
@@ -22,6 +23,8 @@ from django.db.models import Count, OuterRef, Subquery
 from apps.accounts.models import MemberGroup, User
 from apps.addons.models import Addon
 from apps.chat.models import Emoticon
+from apps.donations import history as donation_history
+from apps.donations.models import DonationSettings, Payment
 from apps.events.models import Event
 from apps.forums.models import (
     Attachment, Forum, ForumPermission, ForumRead, Post, PostReaction, Reaction, Topic, TopicRead,
@@ -56,7 +59,7 @@ from .content import (
 
 STEPS = (
     "groups", "members", "forums", "topics", "posts", "polls", "attachments", "messages", "pages",
-    "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "reads", "files", "recount",
+    "gallery", "downloads", "emoticons", "events", "reactions", "motd", "follows", "reads", "donations", "files", "recount",
 )
 
 # IPB add-on apps. Each is optional: it is skipped when left out of --addons
@@ -1429,6 +1432,74 @@ class Importer:
                 off.add(user_id)
         User.objects.filter(pk__in=off).update(message_emails="off")
         self.done("members with message emails off", len(off))
+
+    def import_donations(self):
+        """This year's donations from IPB's third-party "donate" app.
+
+        Only the current calendar year is brought over, for the annual target.
+        Each becomes a live payment keyed by its PayPal transaction ID, linked
+        to the member unless it was anonymous. Amounts in USD count straight
+        away; other currencies wait for ``manage.py donation_import_paypal``,
+        which fills in PayPal's exact USD figures (and adds the subscription
+        payments the donate app never recorded).
+        """
+        if not self.src.has_table("donate_users"):
+            self.log("  no donate_users table (IPB donate app), skipping")
+            return
+        currencies = {}
+        if self.src.has_table("donate_currency"):
+            for row in self.src.query("SELECT * FROM {t:donate_currency}"):
+                code = next((v for k, v in row.items() if isinstance(v, str) and re.fullmatch(r"[A-Z]{3}", v)), None)
+                key = row.get("id", row.get("currency_id", row.get("c_id")))
+                if code and key is not None:
+                    currencies[int(key)] = code
+        start = donation_history.year_start(timezone.localdate().year)
+        users = self.user_map()
+        rows = self.src.query(
+            "SELECT * FROM {t:donate_users} WHERE status = 1 AND date >= ? ORDER BY date",
+            (int(start.timestamp()),),
+        )
+        added = updated = other = 0
+        for row in rows:
+            txn = (row.get("txn_id") or "").strip()
+            paid_at = from_unix(row.get("date"))
+            amount = Decimal(str(row.get("amount") or 0))
+            if not txn or not donation_history.IDENTIFIER.fullmatch(txn) or paid_at is None or amount <= 0:
+                continue
+            currency_id = int(row.get("currency") or 1)
+            # The donate app's first currency is USD; anything unrecognised is treated as foreign.
+            currency = currencies.get(currency_id) or ("USD" if currency_id == 1 else "other")
+            user_id = None if row.get("anon") else users.get(row.get("member_id"))
+            if currency == "USD":
+                fee = Decimal(str(row.get("fees") or 0)).quantize(donation_history.CENT)
+                gross, net = amount, amount - fee if 0 <= fee < amount else None
+                fee = fee if net is not None else None
+            else:
+                # USD estimate at the donate app's rate; not counted towards
+                # the target until the PayPal history import has PayPal's figures.
+                other += 1
+                rate = Decimal(str(row.get("rate") or 0)) or Decimal("1")
+                gross, fee, net = (amount * rate).quantize(donation_history.CENT), None, None
+            payment = Payment.objects.filter(paypal_id=txn).first()
+            if payment is None:
+                Payment.objects.create(
+                    paypal_id=txn, environment=DonationSettings.LIVE, source=Payment.IPB, user_id=user_id,
+                    campaign=donation_history.campaign_for(paid_at), gross_usd=gross, fee_usd=fee, net_usd=net,
+                    status=Payment.COMPLETED, paid_at=paid_at,
+                )
+                added += 1
+            elif payment.source == Payment.IPB:
+                Payment.objects.filter(pk=payment.pk).update(user_id=user_id)
+                updated += 1
+            elif payment.user_id is None and user_id is not None:
+                # Already imported from PayPal's history, which has no member.
+                Payment.objects.filter(pk=payment.pk).update(user_id=user_id)
+                updated += 1
+        self.done("donations", added)
+        if updated:
+            self.log(f"  donations already imported, member links refreshed: {updated}")
+        if other:
+            self.log(f"  {other} not in USD: run manage.py donation_import_paypal to count them")
 
     def import_recount(self):
         """Recalculate the counters shown on forum and topic lists."""

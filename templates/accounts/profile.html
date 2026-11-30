@@ -9,7 +9,7 @@
   </div>
   <div>
     <h1>{{ member.username }}</h1>
-    {% if sandbox_supporter %}<p><span class="badge">Sandbox supporter</span></p>{% endif %}
+    {% if sandbox_supporter %}<p><span class="badge">{% if donations_sandbox %}Sandbox supporter{% else %}Supporter{% endif %}</span></p>{% endif %}
     {% include "accounts/_rank.html" %}
     {% if member.title %}<p>{{ member.title }}</p>{% endif %}
     <p class="muted">
@@ -18,7 +18,7 @@
       {% if member.last_activity %} · Last seen {{ member.last_activity|timesince }} ago{% endif %}
     </p>
     {% if user.is_authenticated and user != member and user.can_use_messages and member.can_use_messages %}<p><a class="button" href="{% url 'messaging:new' %}?to={{ member.pk }}">Send a message</a></p>{% endif %}
-    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a> · <a href="{% url 'accounts:passkeys' %}">Passkeys</a> · <a href="{% url 'forums:followed' %}">Followed topics</a></p>{% endif %}
+    {% if user == member %}<p><a href="{% url 'accounts:edit_profile' %}">Edit profile</a> · <a href="{% url 'accounts:password_change' %}">Change password</a> · <a href="{% url 'accounts:passkeys' %}">Passkeys</a> · <a href="{% url 'forums:followed' %}">Followed topics</a> · <a href="{% url 'accounts:delete_account' %}">Delete account</a></p>{% endif %}
   </div>
 </section>
 {% if member.about_me %}<section class="box about-me" id="about">

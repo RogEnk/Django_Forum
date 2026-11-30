@@ -85,6 +85,7 @@ INSTALLED_APPS = [
     "apps.donations",
     "apps.notifications",
     "apps.reports",
+    "apps.daily",
 ]
 
 MIDDLEWARE = [
@@ -117,7 +118,7 @@ TEMPLATES = [
                 "apps.messaging.context_processors.unread_messages",
                 "apps.forums.context_processors.missed_reactions",
                 "apps.notifications.context_processors.notification_bell",
-                "apps.donations.context_processors.sandbox_donations",
+                "apps.donations.context_processors.donations",
                 "apps.reports.context_processors.open_reports",
             ],
         },

@@ -7,7 +7,8 @@
 #   ./scripts/import.sh members events     # only these steps
 #
 # Steps: groups members forums topics posts polls attachments messages pages
-#        gallery downloads emoticons events reactions motd follows reads files recount
+#        gallery downloads emoticons events reactions motd follows reads donations
+#        files recount
 # Checking every upload takes a while, so the "files" step only runs when you
 # name it, and then it reads /ipb-uploads (and /ipb-downloads for the
 # Downloads add-on).
@@ -71,7 +72,7 @@ if [ "$#" -gt 0 ]; then
   args="$args --only $*"
   case " $* " in *" files "*) args="$args --uploads /ipb-uploads --downloads /ipb-downloads" ;; esac
 else
-  args="$args --only groups members forums topics posts polls attachments messages pages gallery downloads emoticons events reactions motd recount"
+  args="$args --only groups members forums topics posts polls attachments messages pages gallery downloads emoticons events reactions motd follows reads donations recount"
 fi
 
 say "Importing"

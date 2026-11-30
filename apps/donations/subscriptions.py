@@ -26,7 +26,7 @@ def refresh(order_id):
         if not order.monthly or not order.subscription_id:
             raise PayPalError("This donation has no PayPal subscription.")
         subscription = order.subscription
-        response = checkout.sandbox_client(order).get_subscription(subscription.paypal_id)
+        response = checkout.paypal_client(order).get_subscription(subscription.paypal_id)
         if (not isinstance(response, dict) or response.get("id") != subscription.paypal_id
                 or response.get("plan_id") != order.plan_id
                 or response.get("custom_id") != str(order.pk) or response.get("plan_overridden") is not True):
@@ -51,7 +51,7 @@ def refresh(order_id):
         return status
 
 
-def _record_transaction(subscription, item):
+def _record_transaction(subscription, item, environment):
     if not isinstance(item, dict):
         raise PayPalError("PayPal subscription transaction is invalid.")
     transaction_id = _identifier(item.get("id"))
@@ -74,6 +74,7 @@ def _record_transaction(subscription, item):
         paypal_id=transaction_id,
         defaults={
             "campaign": campaign, "user": subscription.user, "subscription": subscription,
+            "environment": environment,
             "gross_usd": subscription.amount_usd, "fee_usd": fee, "net_usd": net,
             "status": Payment.REVERSED if status == "REFUNDED" else Payment.COMPLETED, "paid_at": paid_at,
         },
@@ -104,7 +105,7 @@ def reconcile(subscription_id, start, end, expected_transaction=None):
         order = DonationOrder.objects.get(subscription_id=subscription_id)
     except DonationOrder.DoesNotExist as exc:
         raise PayPalError("The subscription is not associated with a donation.") from exc
-    response = checkout.sandbox_client(order).subscription_transactions(
+    response = checkout.paypal_client(order).subscription_transactions(
         order.subscription.paypal_id, start.isoformat(), end.isoformat(),
     )
     transactions = response.get("transactions")
@@ -121,5 +122,5 @@ def reconcile(subscription_id, start, end, expected_transaction=None):
     with transaction.atomic():
         subscription = Subscription.objects.select_for_update().get(pk=subscription_id)
         for item in transactions:
-            _record_transaction(subscription, item)
+            _record_transaction(subscription, item, order.environment)
     return len(transactions)
